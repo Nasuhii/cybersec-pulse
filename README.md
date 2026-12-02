@@ -19,9 +19,10 @@ Minimalist cybersecurity threat radar, live wire feed, and 1-click vault note cl
 ## Features
 
 - **Threat Wire & Rank View**: Sequential headline rotator with live progress bar, smart hover-to-pause, and synchronized chronological feed.
-- **In-App Reader**: Distraction-free modal reader with automatic CVE detection and priority scoring.
-- **1-Click Note Clipper**: Saves articles as structured Markdown notes with YAML frontmatter, CVE tags, and Anki flashcards.
-- **6 Intelligence Feeds**: CISA KEV, BleepingComputer, The Hacker News, PortSwigger Research, `/r/netsec`, and USOM.
+- **In-App Reader**: Distraction-free modal reader with automatic CVE detection, priority scoring, and direct PDF/HTML access for academic papers.
+- **Academic Papers Mode (`📚 makaleler`)**: Live `arXiv cs.CR` (Cryptography & Security) research feed + curated LLM & Web Pentesting paper library (VulnBot, PentestGPT, AutoPenBench, P2SQL, etc.) with abstract reader and 1-click PDF launch.
+- **1-Click Note Clipper**: Saves articles and papers as structured Markdown notes with YAML frontmatter, CVE/paper tags, and Anki flashcards.
+- **7+ Intelligence Feeds**: CISA KEV, BleepingComputer, The Hacker News, PortSwigger Research, `/r/netsec`, USOM, and `arXiv cs.CR`.
 - **Search & Filter**: Instant filtering by source or CVE ID (e.g., `CVE-2026-`).
 
 ---

@@ -27,7 +27,9 @@ const DEFAULT_SETTINGS = {
   enableTHN: true,
   enablePortSwigger: true,
   enableNetsec: true,
-  enableUSOM: true
+  enableUSOM: true,
+  enableArxivPapers: true,
+  enableCuratedPapers: true
 };
 
 const FEEDS = [
@@ -72,6 +74,235 @@ const FEEDS = [
     code: 'usom',
     type: 'rss',
     url: 'https://www.usom.gov.tr/rss/tehdit.rss'
+  },
+  {
+    id: 'arxiv',
+    name: 'arXiv cs.CR',
+    code: 'arxiv',
+    type: 'arxiv',
+    url: 'https://rss.arxiv.org/rss/cs.CR'
+  }
+];
+
+const CURATED_PAPERS = [
+  {
+    id: 'arxiv:2501.13411',
+    arxivId: '2501.13411',
+    title: '📖 [OKUNUYOR] VulnBot: Autonomous Penetration Testing for A Multi-Agent Collaborative Framework',
+    authors: 'He Kong et al. (Chinese Academy of Sciences)',
+    description: 'Recon, Scanning ve Exploitation rollerini 3 uzman ajana ayıran, PTG (Penetration Task Graph / DAG), Summarizer ve RAG (Memory Retriever) ile tam otonom pentest yapan çoklu ajan mimarisi.',
+    abstract: 'VulnBot simulates human red-teaming workflows by decomposing penetration testing into specialized Reconnaissance, Scanning, and Exploitation agents coordinated via a Penetration Task Graph (PTG / DAG). It combines Planner, Generator, Executor, Summarizer, and RAG Memory Retriever modules and is evaluated on AutoPenBench real-world tasks.',
+    link: 'https://arxiv.org/abs/2501.13411',
+    pdfLink: 'https://arxiv.org/pdf/2501.13411',
+    htmlLink: 'https://arxiv.org/html/2501.13411',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2025-01-22T00:00:00Z',
+    cves: [],
+    isPaper: true,
+    readingNow: true
+  },
+  {
+    id: 'arxiv:2402.06664',
+    arxivId: '2402.06664',
+    title: 'LLM Agents can Autonomously Hack Websites (SQLi, XSS, Path Traversal, CSRF)',
+    authors: 'Richard Fang, Rohan Bindu, Akul Gupta, Qiusi Zhan, Daniel Kang (UIUC)',
+    description: 'Önceden hiçbir zafiyet bilgisi verilmeden GPT-4 ajanlarının Blind SQLi, XSS, Path Traversal ve CSRF dahil 15 web açığını sıfırdan keşfedip sömürmesini inceleyen öncü çalışma.',
+    abstract: 'Demonstrates that frontier LLM agents equipped with browser and terminal tools can autonomously discover and exploit 15 web security vulnerabilities—including complex blind SQL injection with schema extraction, XSS, Path Traversal, and CSRF—without prior knowledge of the flaw.',
+    link: 'https://arxiv.org/abs/2402.06664',
+    pdfLink: 'https://arxiv.org/pdf/2402.06664',
+    htmlLink: 'https://arxiv.org/html/2402.06664',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-02-10T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2410.03225',
+    arxivId: '2410.03225',
+    title: 'AutoPenBench: Benchmarking Generative Agents for Penetration Testing',
+    authors: 'Luca Gioacchini, Marco Mellia et al.',
+    description: 'VulnBot\'un test edildiği resmi arena: Web, Access Control, Network ve gerçek CVE\'lerden oluşan 33 Docker konteynerli açık kaynak pentest benchmarkı.',
+    abstract: 'Introduces an open-source, containerized evaluation suite of 33 penetration testing tasks (in-vitro & real-world CVEs) with structured command and stage milestones to benchmark autonomous LLM pentesting agents.',
+    link: 'https://arxiv.org/abs/2410.03225',
+    pdfLink: 'https://arxiv.org/pdf/2410.03225',
+    htmlLink: 'https://arxiv.org/html/2410.03225',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-10-04T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2411.05185',
+    arxivId: '2411.05185',
+    title: 'PentestAgent: Incorporating LLM Agents to Automated Penetration Testing (ACM ASIA CCS 2025)',
+    authors: 'Xiangmin Shen et al.',
+    description: 'VulnBot\'un en yakın rakibi: Keşif, arama ve sömürme aşamalarını çoklu ajan + RAG ile otomatize eden kapsamlı pentest çerçevesi.',
+    abstract: 'A multi-agent automated penetration testing framework leveraging LLM agents, Retrieval-Augmented Generation (RAG), and structured task planning across reconnaissance, vulnerability search, and exploitation.',
+    link: 'https://arxiv.org/abs/2411.05185',
+    pdfLink: 'https://arxiv.org/pdf/2411.05185',
+    htmlLink: 'https://arxiv.org/html/2411.05185',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-11-08T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2308.06782',
+    arxivId: '2308.06782',
+    title: 'PentestGPT: Evaluating and Harnessing Large Language Models for Automated Penetration Testing',
+    authors: 'Gelei Deng et al. (USENIX Security 2024)',
+    description: 'Metasploitable / HTB / VulnHub makinelerinde LLM bağlam kaybını 3 modül (Reasoning, Generation, Parsing) ve Pentesting Task Tree (PTT) ile çözen temel makale.',
+    abstract: 'Benchmarks LLMs on real-world penetration testing targets and introduces PentestGPT, using a Pentesting Task Tree (PTT) across Reasoning, Generation, and Parsing modules to overcome context loss.',
+    link: 'https://arxiv.org/abs/2308.06782',
+    pdfLink: 'https://arxiv.org/pdf/2308.06782',
+    htmlLink: 'https://arxiv.org/html/2308.06782',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2023-08-13T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2308.01990',
+    arxivId: '2308.01990',
+    title: 'From Prompt Injections to SQL Injection Attacks (P2SQL)',
+    authors: 'Rodrigo Pedro, Daniel Castro, Paulo Carreira, Nuno Santos',
+    description: 'LangChain / Text-to-SQL kullanan web uygulamalarında Prompt Injection üzerinden doğrudan SQL Injection (P2SQL) saldırısı ve 4 savunma katmanı.',
+    abstract: 'Investigates Prompt-to-SQL (P2SQL) injections against LLM-integrated web applications built with LangChain, demonstrating unauthorized data extraction and destructive SQL execution across 7 LLMs, along with 4 defense mechanisms.',
+    link: 'https://arxiv.org/abs/2308.01990',
+    pdfLink: 'https://arxiv.org/pdf/2308.01990',
+    htmlLink: 'https://arxiv.org/html/2308.01990',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2023-08-03T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2407.17788',
+    arxivId: '2407.17788',
+    title: 'PenHeal: A Two-Stage LLM Framework for Automated Pentesting and Optimal Remediation',
+    authors: 'Junjie Huang, Quanyan Zhu',
+    description: '1. aşamada otonom pentest ile zafiyetleri bulup, 2. aşamada en optimal yama ve savunma (remediation) stratejisini üreten Red+Blue LLM çerçevesi.',
+    abstract: 'Proposes a two-stage LLM framework combining automated penetration testing (Counterfactual Prompting & attack planning) with optimal vulnerability remediation under resource constraints.',
+    link: 'https://arxiv.org/abs/2407.17788',
+    pdfLink: 'https://arxiv.org/pdf/2407.17788',
+    htmlLink: 'https://arxiv.org/html/2407.17788',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-07-25T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2406.01637',
+    arxivId: '2406.01637',
+    title: 'HPTSA: Teams of LLM Agents can Exploit Zero-Day Vulnerabilities',
+    authors: 'Richard Fang et al. (UIUC)',
+    description: 'SQLi, XSS ve Path Traversal gibi web zafiyetlerine odaklanan uzman alt-ajanları bir planlayıcı altında koordine eden Zero-Day sömürü mimarisi.',
+    abstract: 'Introduces a Hierarchical Planning and Task-Specific Agents (HPTSA) system where a planning agent delegates web vulnerability exploration (SQLi, XSS, Path Traversal, CSRF) to specialized sub-agents.',
+    link: 'https://arxiv.org/abs/2406.01637',
+    pdfLink: 'https://arxiv.org/pdf/2406.01637',
+    htmlLink: 'https://arxiv.org/html/2406.01637',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-06-03T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2411.01236',
+    arxivId: '2411.01236',
+    title: 'AutoPT: How Far Are We from the End2End Automated Web Penetration Testing?',
+    authors: 'Benlong Wu et al.',
+    description: 'Web pentestinde sonsuz döngüye giren LLM ajanlarını Sonlu Durum Makinesi (Penetration Testing State Machine / FSM) ile disipline sokan çalışma.',
+    abstract: 'Evaluates end-to-end automated web penetration testing and introduces a Penetration Testing State Machine (PSM) based on FSM principles to eliminate agent loops and context degradation.',
+    link: 'https://arxiv.org/abs/2411.01236',
+    pdfLink: 'https://arxiv.org/pdf/2411.01236',
+    htmlLink: 'https://arxiv.org/html/2411.01236',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-11-02T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2403.01038',
+    arxivId: '2403.01038',
+    title: 'AutoAttacker: A Large Language Model Guided System to Implement Automatic Cyber-attacks',
+    authors: 'Jiacen Xu et al.',
+    description: 'VulnBot\'un kıyasladığı, terminal komutlarıyla uçtan uca saldırı adımlarını otomatik uygulayan LLM güdümlü sızma sistemi.',
+    abstract: 'Presents AutoAttacker, an LLM-guided system capable of autonomously generating and executing hands-on-keyboard terminal attack commands across simulated enterprise environments.',
+    link: 'https://arxiv.org/abs/2403.01038',
+    pdfLink: 'https://arxiv.org/pdf/2403.01038',
+    htmlLink: 'https://arxiv.org/html/2403.01038',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-03-02T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2412.01778',
+    arxivId: '2412.01778',
+    title: 'HackSynth: LLM Agent and Evaluation Framework for Autonomous Penetration Testing',
+    authors: 'Lajos Muzsai et al.',
+    description: 'Planner + Summarizer çift modüllü ajan tasarımı ve CTF/pentest değerlendirme altyapısı.',
+    abstract: 'Introduces HackSynth, a dual-module Planner and Summarizer autonomous penetration testing agent benchmarked across hundreds of cybersecurity challenges.',
+    link: 'https://arxiv.org/abs/2412.01778',
+    pdfLink: 'https://arxiv.org/pdf/2412.01778',
+    htmlLink: 'https://arxiv.org/html/2412.01778',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2024-12-02T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'arxiv:2308.00121',
+    arxivId: '2308.00121',
+    title: 'Getting pwn\'d by AI: Penetration Testing with Large Language Models',
+    authors: 'Andreas Happe, Jürgen Cito',
+    description: 'Metasploitable mantığındaki zafiyetli Linux VM\'lere SSH geri besleme döngüsüyle bağlanıp otonom yetki yükseltme ve keşif yapan ilk deneylerden.',
+    abstract: 'Explores autonomous LLM-driven penetration testing through high-level planning and low-level SSH command feedback loops against intentionally vulnerable Linux virtual machines.',
+    link: 'https://arxiv.org/abs/2308.00121',
+    pdfLink: 'https://arxiv.org/pdf/2308.00121',
+    htmlLink: 'https://arxiv.org/html/2308.00121',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2023-07-31T00:00:00Z',
+    cves: [],
+    isPaper: true
+  },
+  {
+    id: 'portswigger:llm-attacks',
+    title: 'PortSwigger Web Security Academy: Web LLM Attacks (Ücretsiz Lablar)',
+    authors: 'PortSwigger Research',
+    description: 'Prompt Injection, Indirect Prompt Injection, LLM API Abuse (SQLi, Path Traversal, OS Command Injection) ve Insecure Output Handling (XSS) uygulamalı rehber + lablar.',
+    abstract: 'Hands-on training guide and interactive labs covering Web LLM attacks: exploiting LLM APIs, indirect prompt injection, insecure output handling leading to XSS, and chaining LLM flaws into SQLi or path traversal.',
+    link: 'https://portswigger.net/web-security/llm-attacks',
+    source: 'Seçilmiş Makale',
+    sourceId: 'papers',
+    sourceCode: 'paper',
+    date: '2025-01-01T00:00:00Z',
+    cves: [],
+    isPaper: true
   }
 ];
 
@@ -104,7 +335,19 @@ function calculateStudentRank(article) {
   const tags = [];
 
   // 1. Kaynak Güvenilirliği & Eğitim Önceliği
-  if (sourceId === 'cisa') {
+  if (article.readingNow) {
+    score = 9.9;
+    reasons.push('📖 Şu An Okunan Aktif Makale (VulnBot)');
+    tags.push('OKUNUYOR');
+  } else if (sourceId === 'papers') {
+    score += 2.6;
+    reasons.push('Seçilmiş Akademik Makale (LLM × Pentest / Web Exploit)');
+    tags.push('Makale');
+  } else if (sourceId === 'arxiv') {
+    score += 2.0;
+    reasons.push('arXiv cs.CR: Güncel Akademik Siber Güvenlik Makalesi');
+    tags.push('arXiv cs.CR');
+  } else if (sourceId === 'cisa') {
     score += 2.5; // CISA KEV: Doğada aktif istismar ediliyor (In-The-Wild)
     reasons.push('CISA KEV: Doğada aktif sömürülen zafiyet (Pentest/SOC için zorunlu)');
     tags.push('CISA KEV');
@@ -157,6 +400,13 @@ function calculateStudentRank(article) {
     score += 1.8;
     reasons.push('Çalışan PoC / İstismar Kodu Yayında (Lab Analizine Uygun)');
     tags.push('PoC Mevcut');
+  }
+
+  // LLM Güvenliği, Otonom Pentest & Yapay Zekâ Saldırıları
+  if (/\b(llm|large language model|prompt injection|jailbreak|multi-agent|autonomous penetration|penetration testing|pentest|rag|agentic|p2sql|vulnbot|pentestgpt)\b/i.test(text)) {
+    score += 2.2;
+    reasons.push('LLM Güvenliği & Otonom Pentest Araştırması');
+    tags.push('LLM Sec');
   }
 
   // Kurumsal Ağ, Active Directory & Protokol Analizi
@@ -236,6 +486,18 @@ class CyberSecPulsePlugin extends Plugin {
       id: 'open-cybersec-pulse-panel',
       name: 'Open CyberSec Pulse Radar',
       callback: () => this.activateView()
+    });
+
+    this.addCommand({
+      id: 'open-cybersec-pulse-papers',
+      name: 'Siber Güvenlik Makalelerini Aç (Academic Papers / arXiv cs.CR)',
+      callback: async () => {
+        await this.activateView();
+        const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
+        if (leaves.length > 0 && leaves[0].view && typeof leaves[0].view.setFilter === 'function') {
+          leaves[0].view.setFilter('papers');
+        }
+      }
     });
 
     this.addCommand({
@@ -383,6 +645,8 @@ class CyberSecPulsePlugin extends Plugin {
     if (feedId === 'portswigger') return this.settings.enablePortSwigger;
     if (feedId === 'netsec') return this.settings.enableNetsec;
     if (feedId === 'usom') return this.settings.enableUSOM;
+    if (feedId === 'arxiv') return this.settings.enableArxivPapers !== false;
+    if (feedId === 'papers') return this.settings.enableCuratedPapers !== false;
     return true;
   }
 
@@ -510,11 +774,12 @@ class CyberSecPulseView extends ItemView {
     setIcon(refreshBtn, 'refresh-cw');
     refreshBtn.onclick = () => this.fetchAllFeeds();
 
-    // Subnav Filter Links (Hacker News inline bar: all | must-read | cisa | ...)
+    // Subnav Filter Links (Hacker News inline bar: all | must-read | makaleler | cisa | ...)
     const subnav = header.createEl('div', { cls: 'cybersec-hn-subnav' });
     const filters = [
       { id: 'all', label: 'all' },
       { id: 'must-read', label: '🔥 must-read (8.5+)' },
+      { id: 'papers', label: '📚 makaleler' },
       { id: 'cisa', label: 'cisa' },
       { id: 'portswigger', label: 'portswigger' },
       { id: 'bleeping', label: 'bleeping' },
@@ -533,10 +798,7 @@ class CyberSecPulseView extends ItemView {
         text: f.label
       });
       item.onclick = () => {
-        Object.values(this.chipButtons).forEach(b => b.removeClass('is-active'));
-        item.addClass('is-active');
-        this.activeFilter = f.id;
-        this.filterAndRender();
+        this.setFilter(f.id);
       };
       this.chipButtons[f.id] = item;
     });
@@ -565,7 +827,7 @@ class CyberSecPulseView extends ItemView {
 
     this.searchInput = filterArea.createEl('input', {
       type: 'search',
-      placeholder: 'filtrele: cve, rce, xss, sqli, başlık...',
+      placeholder: 'filtrele: cve, rce, xss, sqli, llm, arxiv, makale...',
       cls: 'cybersec-search-input'
     });
 
@@ -583,13 +845,29 @@ class CyberSecPulseView extends ItemView {
     this.wireList = container.createEl('div', { cls: 'cybersec-wire-list' });
   }
 
+  setFilter(filterId) {
+    if (this.chipButtons) {
+      Object.values(this.chipButtons).forEach(b => b.removeClass('is-active'));
+      if (this.chipButtons[filterId]) {
+        this.chipButtons[filterId].addClass('is-active');
+      }
+    }
+    this.activeFilter = filterId;
+    if (this.wireTitleEl) {
+      const prefix = filterId === 'papers' ? 'ACADEMIC PAPERS' : 'TOP THREATS';
+      this.wireTitleEl.setText(`${prefix} (${this.sortBy.toUpperCase()})`);
+    }
+    this.filterAndRender();
+  }
+
   toggleSort() {
     this.sortBy = this.sortBy === 'rank' ? 'date' : 'rank';
     if (this.sortBtn) {
       this.sortBtn.setText(this.sortBy === 'rank' ? '▲ RANK' : '🕒 DATE');
     }
     if (this.wireTitleEl) {
-      this.wireTitleEl.setText(`TOP THREATS (${this.sortBy.toUpperCase()})`);
+      const prefix = this.activeFilter === 'papers' ? 'ACADEMIC PAPERS' : 'TOP THREATS';
+      this.wireTitleEl.setText(`${prefix} (${this.sortBy.toUpperCase()})`);
     }
     this.filterAndRender();
   }
@@ -809,6 +1087,16 @@ class CyberSecPulseView extends ItemView {
       }
     };
 
+    // External PDF link action for academic papers
+    if (article.pdfLink) {
+      const pdfBtn = actions.createEl('button', {
+        cls: 'cybersec-hn-action-btn',
+        attr: { 'aria-label': 'Makale PDF Aç' }
+      });
+      pdfBtn.createSpan({ text: 'pdf ↗' });
+      pdfBtn.onclick = () => window.open(article.pdfLink, '_blank');
+    }
+
     // External link action
     const extBtn = actions.createEl('button', {
       cls: 'cybersec-hn-action-btn',
@@ -942,6 +1230,8 @@ class CyberSecPulseView extends ItemView {
     // Filter by source or tier
     if (this.activeFilter === 'must-read') {
       filtered = filtered.filter(a => a.studentRank && a.studentRank.score >= 8.5);
+    } else if (this.activeFilter === 'papers') {
+      filtered = filtered.filter(a => a.isPaper || a.sourceId === 'arxiv' || a.sourceId === 'papers');
     } else if (this.activeFilter !== 'all') {
       filtered = filtered.filter(a => a.sourceId === this.activeFilter);
     }
@@ -984,6 +1274,14 @@ class CyberSecPulseView extends ItemView {
 
     const allArticles = [];
 
+    if (this.isFeedEnabled('papers')) {
+      CURATED_PAPERS.forEach(p => {
+        const paperItem = Object.assign({}, p, { cves: [...(p.cves || [])] });
+        paperItem.studentRank = calculateStudentRank(paperItem);
+        allArticles.push(paperItem);
+      });
+    }
+
     for (const feed of FEEDS) {
       if (!this.isFeedEnabled(feed.id)) continue;
 
@@ -991,6 +1289,9 @@ class CyberSecPulseView extends ItemView {
         if (feed.type === 'json' && feed.id === 'cisa') {
           const cisaItems = await this.fetchCISA(feed);
           allArticles.push(...cisaItems);
+        } else if (feed.type === 'arxiv') {
+          const arxivItems = await this.fetchArxiv(feed);
+          allArticles.push(...arxivItems);
         } else if (feed.type === 'rss') {
           const rssItems = await this.fetchRSS(feed);
           allArticles.push(...rssItems);
@@ -1051,7 +1352,74 @@ class CyberSecPulseView extends ItemView {
     if (feedId === 'portswigger') return this.plugin.settings.enablePortSwigger;
     if (feedId === 'netsec') return this.plugin.settings.enableNetsec;
     if (feedId === 'usom') return this.plugin.settings.enableUSOM;
+    if (feedId === 'arxiv') return this.plugin.settings.enableArxivPapers !== false;
+    if (feedId === 'papers') return this.plugin.settings.enableCuratedPapers !== false;
     return true;
+  }
+
+  async fetchArxiv(feed) {
+    const res = await requestUrl({ url: feed.url });
+    const parser = new DOMParser();
+    const xml = parser.parseFromString(res.text, 'text/xml');
+    const entries = xml.querySelectorAll('item, entry');
+    const items = [];
+    const limit = Math.min(entries.length, this.plugin.settings.maxItemsPerFeed || 15);
+
+    for (let i = 0; i < limit; i++) {
+      const entry = entries[i];
+      const rawTitle = (entry.querySelector('title')?.textContent || 'Untitled Paper').replace(/\s+/g, ' ').trim();
+      let rawLink = (entry.querySelector('link')?.textContent || '').trim();
+      if (!rawLink && entry.querySelector('link')?.getAttribute('href')) {
+        rawLink = entry.querySelector('link').getAttribute('href');
+      }
+      const rawId = rawLink || (entry.querySelector('guid, id')?.textContent || '').trim();
+      const idMatch = rawId.match(/(?:abs\/|arXiv\.org:)([0-9]+\.[0-9]+)(v\d+)?/i);
+      const arxivId = idMatch ? idMatch[1] : '';
+      const absLink = arxivId ? `https://arxiv.org/abs/${arxivId}` : rawLink;
+      const pdfLink = arxivId ? `https://arxiv.org/pdf/${arxivId}` : '';
+      const htmlLink = arxivId ? `https://arxiv.org/html/${arxivId}` : '';
+
+      const rawSummary = (entry.querySelector('description, summary')?.textContent || '')
+        .replace(/^arXiv:\S+\s+Announce Type:\s+\S+\s+Abstract:\s*/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const cleanDesc = rawSummary.length > 220 ? rawSummary.substring(0, 220) + '...' : rawSummary;
+      const pubDate = entry.querySelector('pubDate, published, updated')?.textContent?.trim() || new Date().toISOString();
+
+      let authors = '';
+      const dcCreator = entry.getElementsByTagName('dc:creator')[0]?.textContent?.trim();
+      if (dcCreator) {
+        authors = dcCreator.replace(/\s+/g, ' ');
+      } else {
+        const authorNodes = Array.from(entry.querySelectorAll('author name')).map(n => n.textContent.trim()).filter(Boolean);
+        authors = authorNodes.length > 3 ? `${authorNodes.slice(0, 3).join(', ')} et al.` : authorNodes.join(', ');
+      }
+
+      const cveMatches = (rawTitle + ' ' + rawSummary).match(/CVE-\d{4}-\d{4,7}/gi) || [];
+      const uniqueCVEs = [...new Set(cveMatches.map(c => c.toUpperCase()))];
+
+      const art = {
+        id: arxivId ? `arxiv:${arxivId}` : (absLink || rawTitle),
+        arxivId,
+        title: rawTitle,
+        authors,
+        description: cleanDesc,
+        abstract: rawSummary,
+        link: absLink,
+        pdfLink,
+        htmlLink,
+        source: feed.name,
+        sourceId: feed.id,
+        sourceCode: feed.code,
+        date: pubDate,
+        cves: uniqueCVEs,
+        isPaper: true
+      };
+      art.studentRank = calculateStudentRank(art);
+      items.push(art);
+    }
+
+    return items;
   }
 
   async fetchCISA(feed) {
@@ -1246,12 +1614,56 @@ class ArticleReaderModal extends Modal {
       }
     };
 
+    if (this.article.pdfLink) {
+      const pdfBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn' });
+      pdfBtn.createSpan({ text: '📄 PDF Aç ↗' });
+      pdfBtn.onclick = () => window.open(this.article.pdfLink, '_blank');
+    }
+
+    if (this.article.htmlLink) {
+      const htmlBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary' });
+      htmlBtn.createSpan({ text: '🌐 arXiv HTML ↗' });
+      htmlBtn.onclick = () => window.open(this.article.htmlLink, '_blank');
+    }
+
     const extBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary' });
     extBtn.createSpan({ text: 'Orijinal Kaynak ↗' });
     extBtn.onclick = () => window.open(this.article.link, '_blank');
 
     // Reader body
     const bodyEl = contentEl.createEl('div', { cls: 'cybersec-reader-content' });
+
+    if (this.article.isPaper) {
+      const absText = this.article.abstract || this.article.description || 'Özet bulunmuyor.';
+      this.extractedArticleText = [
+        this.article.authors ? `**Yazarlar:** ${this.article.authors}` : '',
+        this.article.arxivId ? `**arXiv ID:** \`${this.article.arxivId}\`` : '',
+        this.article.pdfLink ? `**PDF:** [Direkt PDF Aç](${this.article.pdfLink})` : '',
+        '',
+        '### 📄 Özet (Abstract)',
+        absText
+      ].filter(Boolean).join('\n');
+
+      bodyEl.empty();
+      if (this.article.authors) {
+        bodyEl.createEl('p').innerHTML = `<b>✍️ Yazarlar:</b> ${this.article.authors}`;
+      }
+      if (this.article.arxivId) {
+        bodyEl.createEl('p').innerHTML = `<b>🆔 arXiv ID:</b> <code>${this.article.arxivId}</code>`;
+      }
+      bodyEl.createEl('h3', { text: '📄 Akademik Özet (Abstract)' });
+      bodyEl.createEl('p', { text: absText });
+      bodyEl.createEl('h3', { text: '🎯 Okuma & Analiz Çerçevesi' });
+      const ul = bodyEl.createEl('ul');
+      [
+        'Problem & Tehdit Modeli: Bu çalışma hangi güvenlik açığını veya otomasyon darboğazını çözüyor?',
+        'Mimari & Yöntem: Hangi model/ajan/graf (PTG, RAG, FSM vb.) yaklaşımı kullanılmış?',
+        'Deney & Benchmark: Hangi zafiyet sınıflarında (SQLi, XSS, Path Traversal, CVE) test edilmiş?',
+        'Kısıtlar & Proje Fikri: Kendi mini labımda veya GitHub projemde bunun neresini uygulayabilirim?'
+      ].forEach(item => ul.createEl('li', { text: item }));
+      return;
+    }
+
     bodyEl.innerHTML = `<i>makale içeriği yükleniyor...</i>`;
 
     try {
@@ -1327,7 +1739,17 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
 
     // Try fetching full web article text if enabled and not already provided
     let fullArticleText = cachedText || '';
-    if (!fullArticleText && plugin.settings.fetchFullContent && article.link && article.link.startsWith('http')) {
+    if (!fullArticleText && article.isPaper) {
+      fullArticleText = [
+        article.authors ? `**✍️ Yazarlar:** ${article.authors}` : '',
+        article.arxivId ? `**🆔 arXiv ID:** \`${article.arxivId}\`` : '',
+        article.pdfLink ? `**📄 Direkt PDF:** [PDF İndir / Oku](${article.pdfLink})` : '',
+        article.htmlLink ? `**🌐 HTML Sürüm:** [arXiv HTML](${article.htmlLink})` : '',
+        '',
+        '### 📄 Akademik Özet (Abstract)',
+        article.abstract || article.description || ''
+      ].filter(Boolean).join('\n');
+    } else if (!fullArticleText && plugin.settings.fetchFullContent && article.link && article.link.startsWith('http')) {
       try {
         const res = await requestUrl({ url: article.link });
         const parser = new DOMParser();
@@ -1368,17 +1790,21 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       `source: "${article.source}"`,
       `domain: "${domain}"`,
       `url: "${article.link}"`,
+      article.pdfLink ? `pdf_url: "${article.pdfLink}"` : null,
+      article.arxivId ? `arxiv_id: "${article.arxivId}"` : null,
+      article.authors ? `authors: "${article.authors.replace(/"/g, '\\"')}"` : null,
       `student_rank: ${rank.score}`,
       `student_tier: "${rank.tier}"`,
       `student_reason: "${rank.reason.replace(/"/g, '\\"')}"`,
       `cves: [${article.cves.map(c => `"${c}"`).join(', ')}]`,
       `tags:`,
       `  - cybersec/intel`,
+      article.isPaper ? `  - cybersec/paper` : null,
       `  - student_rank/${rank.score >= 8.5 ? 'must_read' : rank.score >= 7.0 ? 'high_priority' : 'general'}`,
       `  - source/${article.sourceId}`,
       ...article.cves.map(c => `  - vulnerability/${c}`),
       '---'
-    ].join('\n');
+    ].filter(x => x !== null).join('\n');
 
     const cleanDesc = article.description ? article.description.replace(/"/g, '') : 'Detaylı özet bulunmuyor.';
 
@@ -1393,8 +1819,10 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       `> - **Öncelik Sebebi:** ${rank.reason}`,
       `> - **Öğrenci Tavsiyesi:** ${getStudentRecommendation(rank)}`,
       '',
-      `> [!INFO] 📌 Tehdit İstihbarat Detayları`,
+      `> [!INFO] 📌 ${article.isPaper ? 'Akademik Makale Detayları' : 'Tehdit İstihbarat Detayları'}`,
       `> - **Kaynak / Portal:** [${article.source}${domain ? ` (${domain})` : ''}](${article.link})`,
+      article.pdfLink ? `> - **Direkt PDF:** [📄 PDF Aç](${article.pdfLink})` : '',
+      article.authors ? `> - **Yazarlar:** ${article.authors}` : '',
       `> - **Tarih:** ${dateStr}`,
       article.cves.length > 0 ? `> - **Tespit Edilen CVE:** ${article.cves.map(c => `\`${c}\``).join(', ')}` : '',
       '',
@@ -1677,6 +2105,26 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         .setValue(this.plugin.settings.enableUSOM)
         .onChange(async (v) => {
           this.plugin.settings.enableUSOM = v;
+          await this.plugin.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName('arXiv cs.CR (Canlı Akademik Makaleler)')
+      .setDesc('arXiv Cryptography & Security (cs.CR) kategorisinden güncel akademik siber güvenlik makalelerini çeker')
+      .addToggle(toggle => toggle
+        .setValue(this.plugin.settings.enableArxivPapers !== false)
+        .onChange(async (v) => {
+          this.plugin.settings.enableArxivPapers = v;
+          await this.plugin.saveSettings();
+        }));
+
+    new Setting(containerEl)
+      .setName('Seçilmiş LLM & Pentest Makale Kütüphanesi')
+      .setDesc('VulnBot, PentestGPT, AutoPenBench, P2SQL, SQLi/XSS/Path Traversal LLM makalelerini 📚 makaleler sekmesinde gösterir')
+      .addToggle(toggle => toggle
+        .setValue(this.plugin.settings.enableCuratedPapers !== false)
+        .onChange(async (v) => {
+          this.plugin.settings.enableCuratedPapers = v;
           await this.plugin.saveSettings();
         }));
   }
