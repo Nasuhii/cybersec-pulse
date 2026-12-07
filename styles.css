@@ -840,17 +840,60 @@ a.cybersec-mitre-token:hover {
   font-size: 11px;
   font-weight: 500;
   color: var(--cp-text-muted);
-  padding: 6px 14px 4px;
+  padding: 6px 12px 5px;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
   min-width: 0;
 }
 
-.cybersec-wire-header > span:first-child {
+.cybersec-wire-header.is-collapsible {
+  margin: 4px 12px 6px;
+  padding: 6px 9px;
+  border-radius: var(--cp-radius-sm);
+  border: 1px solid var(--cp-border-subtle);
+  background: var(--cp-surface);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.cybersec-wire-header.is-collapsible:hover {
+  border-color: var(--cp-border);
+}
+
+.cybersec-pulse-container button.cybersec-wire-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background-color: transparent;
+  border: none;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cp-text-secondary);
+  cursor: pointer;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+}
+
+.cybersec-pulse-container button.cybersec-wire-toggle-btn:hover {
+  color: var(--cp-text-primary);
+}
+
+.cybersec-wire-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--cp-text-muted);
+  flex-shrink: 0;
+}
+
+.cybersec-wire-chevron svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cybersec-wire-count {
+  cursor: pointer;
 }
 
 .cybersec-wire-header-right {
@@ -891,6 +934,10 @@ a.cybersec-mitre-token:hover {
   flex-direction: column;
   gap: 1px;
   padding: 2px 8px 12px;
+}
+
+.cybersec-wire-list.is-collapsed {
+  display: none;
 }
 
 .cybersec-wire-list::-webkit-scrollbar,
@@ -1038,6 +1085,7 @@ a.cybersec-mitre-token:hover {
    4b. Quiet Keybind Footer
    ========================================================================== */
 .cybersec-key-footer {
+  margin-top: auto;
   border-top: 1px solid var(--cp-border-subtle);
   background: transparent;
   padding: 6px 12px;

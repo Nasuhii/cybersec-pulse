@@ -24,12 +24,12 @@ Native Obsidian threat intelligence wire, academic security paper reader (`arXiv
 ## Features
 
 - **Native Obsidian Theme & Live Accent Auto-Sync**: Transparently inherits your active Obsidian community theme surface (Velocity, Minimal, Catppuccin, Nord, Light/Dark) and automatically tracks your Obsidian Accent Color in real time via `css-change` — zero color seams, container-query responsive for narrow sidebars.
-- **Threat Wire, Priority Scoring & 1-Click Unread Triage**: Ranks incoming vulnerabilities and advisories by technical impact (`1.0–10.0`), clusters duplicate CVEs across feeds, supports combinable view + source filters, and includes a 1-click **Unread Only (`u`)** toggle.
+- **Threat Wire, Priority Scoring & Collapsible Minimalist Feed**: Keeps your sidebar calm with the Spotlight card on top and an expandable full feed drawer (`l`) below, priority scoring (`1.0–10.0`), cross-source CVE clustering, combinable view + source filters, and a 1-click **Unread (`u`)** toggle.
 - **Academic Papers & Multi-Category arXiv**: Live feeds for `arXiv cs.CR`, plus toggleable `cs.AI`, `cs.NI` (NIDS / Network Security), and `cs.LG` (Adversarial / Conformal ML), alongside a curated LLM & Web Pentesting paper library with direct PDF / HTML links.
 - **CTI Enrichment in Reader**: Real-time **FIRST.org EPSS** exploit probability bars, **MITRE ATT&CK** technique tags, GitHub PoC & Nuclei template pivots, and automatic **defanged IOC extraction** (IP, Domain, SHA256/MD5) with VirusTotal, Shodan, and AbuseIPDB lookups.
-- **Highlight-to-Note & 1-Click Vault Clipper**: Select any sentence in the in-app reader to append it directly under `## Önemli Alıntılar` in your Vault note (`+5 XP`), or clip the full structured Markdown note with YAML frontmatter and Anki flashcards.
-- **Read Later Queue (`Sonra Oku`) & Offline Cache**: Bookmark stories or papers (`b`) without cluttering your Vault, and enjoy instant `0ms` panel hydration from local offline cache when Obsidian launches.
-- **Reading Streak, Freeze & 6-Axis Spider Radar**: Builds daily reading habits with an 8-tier academic reader rank system (hoverable tier ladder), automatic **Streak Freeze** tokens earned every 7 days, a 28-day activity heatmap, and an interactive **6-axis SVG Spider Radar** (`Makale`, `Tehdit`, `Notlama`, `Alıntı`, `Seri`, `Ritim`).
+- **Highlight-to-Note & 1-Click Vault Clipper**: Select any sentence in the in-app reader to append it directly under `## Key Highlights` in your Vault note (`+5 pts`), or clip the full structured Markdown note with YAML frontmatter and Anki flashcards.
+- **Read Later Queue (`Later`) & Offline Cache**: Bookmark stories or papers (`b`) without cluttering your Vault, and enjoy instant `0ms` panel hydration from local offline cache when Obsidian launches.
+- **Reading Streak, Freeze & 6-Axis Spider Radar**: Builds daily reading habits with an 8-tier academic reader rank system (`Freshman Reader` → `Lead Researcher`, hoverable tier ladder), automatic **Streak Freeze** tokens earned every 7 days, a 28-day activity heatmap, and an interactive **6-axis SVG Spider Radar** (`Papers`, `Threats`, `Notes`, `Highlights`, `Streak`, `Rhythm`).
 - **Daily & Weekly Digests**: Export daily threat briefings or 7-day Weekly Digests (top 5 EPSS threats, weekly reads, streak stats, and Read Later queue) as clean Markdown notes.
 - **7+ Built-In Intelligence Sources + Custom RSS**: CISA KEV, BleepingComputer, The Hacker News, PortSwigger Research, `/r/netsec`, USOM, `arXiv` (`cs.CR / cs.AI / cs.NI / cs.LG`), plus custom RSS/Atom feeds, Watchlist & Mute filters.
 
@@ -45,6 +45,7 @@ Native Obsidian threat intelligence wire, academic security paper reader (`arXiv
 | `b` | Toggle **Read Later** bookmark |
 | `m` | Toggle read status |
 | `u` | Toggle **Unread Only** filter |
+| `l` | Expand / collapse full feed list |
 | `h` | Save selected text highlight to note *(in Reader)* |
 | `v` | Open original source in browser |
 | `/` | Focus search bar |

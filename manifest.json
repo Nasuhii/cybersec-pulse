@@ -1,7 +1,7 @@
 {
   "id": "cybersec-pulse",
   "name": "CyberSec Pulse",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minAppVersion": "0.15.0",
   "description": "Track cybersecurity threats, read arXiv security papers, clip structured notes with EPSS, MITRE ATT&CK, IOCs, and build daily reading streaks.",
   "author": "Nasuhii",

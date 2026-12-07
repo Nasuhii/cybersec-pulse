@@ -7,15 +7,29 @@ const {
   Modal,
   requestUrl,
   normalizePath,
-  setIcon
+  setIcon,
+  sanitizeHTMLToDom
 } = require('obsidian');
 
 const VIEW_TYPE_CYBERSEC = 'cybersec-pulse-view';
 
+async function ensureFolderExists(app, folderPath) {
+  const normalized = normalizePath(folderPath || '');
+  if (!normalized) return;
+  const parts = normalized.split('/').filter(Boolean);
+  let current = '';
+  for (const part of parts) {
+    current = current ? `${current}/${part}` : part;
+    if (!app.vault.getAbstractFileByPath(current)) {
+      await app.vault.createFolder(current);
+    }
+  }
+}
+
 const DEFAULT_SETTINGS = {
-  saveFolder: 'Areas/CyberSecurity/Haberler',
-  dailyNotesFolder: 'Daily_Notes',
-  briefingFolder: 'Areas/CyberSecurity/Haberler',
+  saveFolder: 'CyberSec Pulse/Intel',
+  dailyNotesFolder: 'Daily Notes',
+  briefingFolder: 'CyberSec Pulse/Briefings',
   themeMode: 'obsidian',
   accentPreset: 'obsidian',
   customSignalColor: '#ef4444',
@@ -320,18 +334,18 @@ function shiftLocalDate(dateStr, deltaDays) {
 }
 
 // ==========================================================================
-// OKUMA SERİSİ (STREAK) & AKADEMİK OKUR RÜTBE SİSTEMİ
-// Öğrencilik ve makale okuma kültürüne uygun 8 kademeli ilerleme sistemi
+// READING STREAK & ACADEMIC READER RANK ENGINE
+// 8-tier academic & student reader progression
 // ==========================================================================
 const READER_RANKS = [
-  { level: 1, title: 'Taze Okur', minXp: 0, desc: 'Günlük tehdit raporu ve makale okuma ritmini kuran öğrenci' },
-  { level: 2, title: 'Düzenli Takipçi', minXp: 60, desc: 'Güncel güvenlik akışını aksatmadan takip eden okur' },
-  { level: 3, title: 'Not Tutucu', minXp: 150, desc: 'Okuduğunu Vault notuna dönüştürerek bilgi biriktiren' },
-  { level: 4, title: 'Makale Çırağı', minXp: 300, desc: 'Haber özetlerinin ötesine geçip akademik makalelere giren' },
-  { level: 5, title: 'Analitik Okur', minXp: 520, desc: 'CVE, EPSS ve saldırı mekanizmalarını kök nedenle inceleyen' },
-  { level: 6, title: 'Literatür Tarayıcı', minXp: 820, desc: 'Çoklu kaynak ve arXiv makale disiplini oturmuş araştırmacı' },
-  { level: 7, title: 'Seminer Okuru', minXp: 1200, desc: 'Makaleleri özetleyip sunabilecek düzeyde literatür hakimiyeti' },
-  { level: 8, title: 'Baş Araştırmacı', minXp: 1750, desc: 'Uzun soluklu seri, derin makale ve arşiv birikimi' }
+  { level: 1, title: 'Freshman Reader', minXp: 0, desc: 'Building a daily security and paper reading rhythm' },
+  { level: 2, title: 'Steady Follower', minXp: 60, desc: 'Consistently tracking active threats and advisories' },
+  { level: 3, title: 'Note Keeper', minXp: 150, desc: 'Turning daily reads into structured Vault knowledge' },
+  { level: 4, title: 'Paper Apprentice', minXp: 300, desc: 'Moving past headlines into arXiv security research' },
+  { level: 5, title: 'Analytical Reader', minXp: 520, desc: 'Dissecting CVEs, EPSS scores, and root causes' },
+  { level: 6, title: 'Literature Scout', minXp: 820, desc: 'Synthesizing multi-source advisories and research papers' },
+  { level: 7, title: 'Seminar Reader', minXp: 1200, desc: 'Deep literature mastery ready for technical discussion' },
+  { level: 8, title: 'Lead Researcher', minXp: 1750, desc: 'Long-running streak and deep research archive' }
 ];
 
 const XP_RULES = {
@@ -391,12 +405,12 @@ function parseCustomFeeds(raw) {
       url = parts.slice(1).join('|').trim();
     } else {
       url = line;
-      name = extractDomain(url) || `Özel RSS ${idx + 1}`;
+      name = extractDomain(url) || `Custom RSS ${idx + 1}`;
     }
     if (/^https?:\/\//i.test(url)) {
       parsed.push({
         id: `custom-${idx}`,
-        name: name || extractDomain(url) || `Özel RSS ${idx + 1}`,
+        name: name || extractDomain(url) || `Custom RSS ${idx + 1}`,
         code: (name || extractDomain(url) || 'rss').toLowerCase().slice(0, 14),
         type: 'rss',
         url,
@@ -532,12 +546,12 @@ const CURATED_PAPERS = [
     arxivId: '2501.13411',
     title: 'VulnBot: Autonomous Penetration Testing for A Multi-Agent Collaborative Framework',
     authors: 'He Kong et al. (Chinese Academy of Sciences)',
-    description: 'Recon, Scanning ve Exploitation rollerini 3 uzman ajana ayıran, PTG (Penetration Task Graph / DAG), Summarizer ve RAG (Memory Retriever) ile tam otonom pentest yapan çoklu ajan mimarisi.',
+    description: 'Multi-agent autonomous pentesting architecture splitting Recon, Scanning, and Exploitation across specialized agents via Penetration Task Graph (PTG) and RAG.',
     abstract: 'VulnBot simulates human red-teaming workflows by decomposing penetration testing into specialized Reconnaissance, Scanning, and Exploitation agents coordinated via a Penetration Task Graph (PTG / DAG). It combines Planner, Generator, Executor, Summarizer, and RAG Memory Retriever modules and is evaluated on AutoPenBench real-world tasks.',
     link: 'https://arxiv.org/abs/2501.13411',
     pdfLink: 'https://arxiv.org/pdf/2501.13411',
     htmlLink: 'https://arxiv.org/html/2501.13411',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2025-01-22T00:00:00Z',
@@ -550,12 +564,12 @@ const CURATED_PAPERS = [
     arxivId: '2402.06664',
     title: 'LLM Agents can Autonomously Hack Websites (SQLi, XSS, Path Traversal, CSRF)',
     authors: 'Richard Fang, Rohan Bindu, Akul Gupta, Qiusi Zhan, Daniel Kang (UIUC)',
-    description: 'Önceden hiçbir zafiyet bilgisi verilmeden GPT-4 ajanlarının Blind SQLi, XSS, Path Traversal ve CSRF dahil 15 web açığını sıfırdan keşfedip sömürmesini inceleyen öncü çalışma.',
+    description: 'Demonstrates GPT-4 agents discovering and exploiting 15 web vulnerabilities including blind SQLi, XSS, Path Traversal, and CSRF with zero prior vulnerability hints.',
     abstract: 'Demonstrates that frontier LLM agents equipped with browser and terminal tools can autonomously discover and exploit 15 web security vulnerabilities—including complex blind SQL injection with schema extraction, XSS, Path Traversal, and CSRF—without prior knowledge of the flaw.',
     link: 'https://arxiv.org/abs/2402.06664',
     pdfLink: 'https://arxiv.org/pdf/2402.06664',
     htmlLink: 'https://arxiv.org/html/2402.06664',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-02-10T00:00:00Z',
@@ -567,12 +581,12 @@ const CURATED_PAPERS = [
     arxivId: '2410.03225',
     title: 'AutoPenBench: Benchmarking Generative Agents for Penetration Testing',
     authors: 'Luca Gioacchini, Marco Mellia et al.',
-    description: 'VulnBot\'un test edildiği resmi arena: Web, Access Control, Network ve gerçek CVE\'lerden oluşan 33 Docker konteynerli açık kaynak pentest benchmarkı.',
+    description: 'Open-source containerized evaluation arena featuring 33 Dockerized Web, Access Control, Network, and real-world CVE pentest tasks.',
     abstract: 'Introduces an open-source, containerized evaluation suite of 33 penetration testing tasks (in-vitro & real-world CVEs) with structured command and stage milestones to benchmark autonomous LLM pentesting agents.',
     link: 'https://arxiv.org/abs/2410.03225',
     pdfLink: 'https://arxiv.org/pdf/2410.03225',
     htmlLink: 'https://arxiv.org/html/2410.03225',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-10-04T00:00:00Z',
@@ -584,12 +598,12 @@ const CURATED_PAPERS = [
     arxivId: '2411.05185',
     title: 'PentestAgent: Incorporating LLM Agents to Automated Penetration Testing (ACM ASIA CCS 2025)',
     authors: 'Xiangmin Shen et al.',
-    description: 'VulnBot\'un en yakın rakibi: Keşif, arama ve sömürme aşamalarını çoklu ajan + RAG ile otomatize eden kapsamlı pentest çerçevesi.',
+    description: 'Multi-agent automated pentesting framework combining RAG and structured planning across reconnaissance, vulnerability search, and exploitation.',
     abstract: 'A multi-agent automated penetration testing framework leveraging LLM agents, Retrieval-Augmented Generation (RAG), and structured task planning across reconnaissance, vulnerability search, and exploitation.',
     link: 'https://arxiv.org/abs/2411.05185',
     pdfLink: 'https://arxiv.org/pdf/2411.05185',
     htmlLink: 'https://arxiv.org/html/2411.05185',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-11-08T00:00:00Z',
@@ -601,12 +615,12 @@ const CURATED_PAPERS = [
     arxivId: '2308.06782',
     title: 'PentestGPT: Evaluating and Harnessing Large Language Models for Automated Penetration Testing',
     authors: 'Gelei Deng et al. (USENIX Security 2024)',
-    description: 'Metasploitable / HTB / VulnHub makinelerinde LLM bağlam kaybını 3 modül (Reasoning, Generation, Parsing) ve Pentesting Task Tree (PTT) ile çözen temel makale.',
+    description: 'Foundational framework mitigating LLM context loss on HTB and VulnHub targets using Reasoning, Generation, Parsing modules and a Pentesting Task Tree (PTT).',
     abstract: 'Benchmarks LLMs on real-world penetration testing targets and introduces PentestGPT, using a Pentesting Task Tree (PTT) across Reasoning, Generation, and Parsing modules to overcome context loss.',
     link: 'https://arxiv.org/abs/2308.06782',
     pdfLink: 'https://arxiv.org/pdf/2308.06782',
     htmlLink: 'https://arxiv.org/html/2308.06782',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2023-08-13T00:00:00Z',
@@ -618,12 +632,12 @@ const CURATED_PAPERS = [
     arxivId: '2308.01990',
     title: 'From Prompt Injections to SQL Injection Attacks (P2SQL)',
     authors: 'Rodrigo Pedro, Daniel Castro, Paulo Carreira, Nuno Santos',
-    description: 'LangChain / Text-to-SQL kullanan web uygulamalarında Prompt Injection üzerinden doğrudan SQL Injection (P2SQL) saldırısı ve 4 savunma katmanı.',
+    description: 'Analyzes Prompt-to-SQL (P2SQL) injections against LangChain and Text-to-SQL web apps across 7 LLMs along with 4 defense layers.',
     abstract: 'Investigates Prompt-to-SQL (P2SQL) injections against LLM-integrated web applications built with LangChain, demonstrating unauthorized data extraction and destructive SQL execution across 7 LLMs, along with 4 defense mechanisms.',
     link: 'https://arxiv.org/abs/2308.01990',
     pdfLink: 'https://arxiv.org/pdf/2308.01990',
     htmlLink: 'https://arxiv.org/html/2308.01990',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2023-08-03T00:00:00Z',
@@ -635,12 +649,12 @@ const CURATED_PAPERS = [
     arxivId: '2407.17788',
     title: 'PenHeal: A Two-Stage LLM Framework for Automated Pentesting and Optimal Remediation',
     authors: 'Junjie Huang, Quanyan Zhu',
-    description: '1. aşamada otonom pentest ile zafiyetleri bulup, 2. aşamada en optimal yama ve savunma (remediation) stratejisini üreten Red+Blue LLM çerçevesi.',
+    description: 'Two-stage Red+Blue LLM framework pairing autonomous vulnerability discovery with optimal resource-constrained remediation strategies.',
     abstract: 'Proposes a two-stage LLM framework combining automated penetration testing (Counterfactual Prompting & attack planning) with optimal vulnerability remediation under resource constraints.',
     link: 'https://arxiv.org/abs/2407.17788',
     pdfLink: 'https://arxiv.org/pdf/2407.17788',
     htmlLink: 'https://arxiv.org/html/2407.17788',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-07-25T00:00:00Z',
@@ -652,12 +666,12 @@ const CURATED_PAPERS = [
     arxivId: '2406.01637',
     title: 'HPTSA: Teams of LLM Agents can Exploit Zero-Day Vulnerabilities',
     authors: 'Richard Fang et al. (UIUC)',
-    description: 'SQLi, XSS ve Path Traversal gibi web zafiyetlerine odaklanan uzman alt-ajanları bir planlayıcı altında koordine eden Zero-Day sömürü mimarisi.',
+    description: 'Hierarchical planning agent coordinating task-specific sub-agents targeting SQLi, XSS, Path Traversal, and CSRF zero-day flaws.',
     abstract: 'Introduces a Hierarchical Planning and Task-Specific Agents (HPTSA) system where a planning agent delegates web vulnerability exploration (SQLi, XSS, Path Traversal, CSRF) to specialized sub-agents.',
     link: 'https://arxiv.org/abs/2406.01637',
     pdfLink: 'https://arxiv.org/pdf/2406.01637',
     htmlLink: 'https://arxiv.org/html/2406.01637',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-06-03T00:00:00Z',
@@ -669,12 +683,12 @@ const CURATED_PAPERS = [
     arxivId: '2411.01236',
     title: 'AutoPT: How Far Are We from the End2End Automated Web Penetration Testing?',
     authors: 'Benlong Wu et al.',
-    description: 'Web pentestinde sonsuz döngüye giren LLM ajanlarını Sonlu Durum Makinesi (Penetration Testing State Machine / FSM) ile disipline sokan çalışma.',
+    description: 'Introduces a Finite State Machine (Penetration Testing State Machine / PSM) to prevent infinite loops in automated web pentest agents.',
     abstract: 'Evaluates end-to-end automated web penetration testing and introduces a Penetration Testing State Machine (PSM) based on FSM principles to eliminate agent loops and context degradation.',
     link: 'https://arxiv.org/abs/2411.01236',
     pdfLink: 'https://arxiv.org/pdf/2411.01236',
     htmlLink: 'https://arxiv.org/html/2411.01236',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-11-02T00:00:00Z',
@@ -686,12 +700,12 @@ const CURATED_PAPERS = [
     arxivId: '2403.01038',
     title: 'AutoAttacker: A Large Language Model Guided System to Implement Automatic Cyber-attacks',
     authors: 'Jiacen Xu et al.',
-    description: 'VulnBot\'un kıyasladığı, terminal komutlarıyla uçtan uca saldırı adımlarını otomatik uygulayan LLM güdümlü sızma sistemi.',
+    description: 'LLM-guided system autonomously generating and executing hands-on terminal attack chains across simulated enterprise environments.',
     abstract: 'Presents AutoAttacker, an LLM-guided system capable of autonomously generating and executing hands-on-keyboard terminal attack commands across simulated enterprise environments.',
     link: 'https://arxiv.org/abs/2403.01038',
     pdfLink: 'https://arxiv.org/pdf/2403.01038',
     htmlLink: 'https://arxiv.org/html/2403.01038',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-03-02T00:00:00Z',
@@ -703,12 +717,12 @@ const CURATED_PAPERS = [
     arxivId: '2412.01778',
     title: 'HackSynth: LLM Agent and Evaluation Framework for Autonomous Penetration Testing',
     authors: 'Lajos Muzsai et al.',
-    description: 'Planner + Summarizer çift modüllü ajan tasarımı ve CTF/pentest değerlendirme altyapısı.',
+    description: 'Dual-module Planner and Summarizer autonomous pentesting agent benchmarked across hundreds of CTF and security challenges.',
     abstract: 'Introduces HackSynth, a dual-module Planner and Summarizer autonomous penetration testing agent benchmarked across hundreds of cybersecurity challenges.',
     link: 'https://arxiv.org/abs/2412.01778',
     pdfLink: 'https://arxiv.org/pdf/2412.01778',
     htmlLink: 'https://arxiv.org/html/2412.01778',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2024-12-02T00:00:00Z',
@@ -720,12 +734,12 @@ const CURATED_PAPERS = [
     arxivId: '2308.00121',
     title: 'Getting pwn\'d by AI: Penetration Testing with Large Language Models',
     authors: 'Andreas Happe, Jürgen Cito',
-    description: 'Metasploitable mantığındaki zafiyetli Linux VM\'lere SSH geri besleme döngüsüyle bağlanıp otonom yetki yükseltme ve keşif yapan ilk deneylerden.',
+    description: 'Early benchmark exploring autonomous Linux privilege escalation and reconnaissance via LLM-driven SSH command feedback loops.',
     abstract: 'Explores autonomous LLM-driven penetration testing through high-level planning and low-level SSH command feedback loops against intentionally vulnerable Linux virtual machines.',
     link: 'https://arxiv.org/abs/2308.00121',
     pdfLink: 'https://arxiv.org/pdf/2308.00121',
     htmlLink: 'https://arxiv.org/html/2308.00121',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2023-07-31T00:00:00Z',
@@ -734,12 +748,12 @@ const CURATED_PAPERS = [
   },
   {
     id: 'portswigger:llm-attacks',
-    title: 'PortSwigger Web Security Academy: Web LLM Attacks (Ücretsiz Lablar)',
+    title: 'PortSwigger Web Security Academy: Web LLM Attacks (Free Labs)',
     authors: 'PortSwigger Research',
-    description: 'Prompt Injection, Indirect Prompt Injection, LLM API Abuse (SQLi, Path Traversal, OS Command Injection) ve Insecure Output Handling (XSS) uygulamalı rehber + lablar.',
+    description: 'Hands-on guide and interactive labs covering Prompt Injection, Indirect Prompt Injection, LLM API Abuse, and Insecure Output Handling (XSS).',
     abstract: 'Hands-on training guide and interactive labs covering Web LLM attacks: exploiting LLM APIs, indirect prompt injection, insecure output handling leading to XSS, and chaining LLM flaws into SQLi or path traversal.',
     link: 'https://portswigger.net/web-security/llm-attacks',
-    source: 'Seçilmiş Makale',
+    source: 'Curated Paper',
     sourceId: 'papers',
     sourceCode: 'paper',
     date: '2025-01-01T00:00:00Z',
@@ -760,10 +774,9 @@ function extractDomain(url) {
 }
 
 // ==========================================================================
-// SİBER GÜVENLİK ÖĞRENCİSİ ÖNCELİK VE SIRALAMA SİSTEMİ (RANK: 1.0 - 10.0)
-// Bir siber güvenlik öğrencisinin kesinlikle okuması / labda incelemesi
-// gereken teknik zafiyet mekanizmalarına yüksek puan verirken; kurumsal PR,
-// şirket fonlamaları ve borsa haberlerini filtreler.
+// SECURITY PRIORITY & TECHNICAL RANKING ENGINE (RANK: 1.0 - 10.0)
+// Prioritizes active vulnerabilities, exploit mechanics, and research papers
+// while deprioritizing corporate PR, funding rounds, and stock news.
 // ==========================================================================
 function calculateStudentRank(article, watchlist = []) {
   const title = (article.title || '').toLowerCase();
@@ -772,12 +785,12 @@ function calculateStudentRank(article, watchlist = []) {
   const sourceId = (article.sourceId || '').toLowerCase();
   const cves = article.cves || [];
 
-  let score = 5.0; // Temel başlangıç puanı
+  let score = 5.0;
   const reasons = [];
   const tags = [];
   const watchMatches = [];
 
-  // 0. Kişisel Watchlist Anahtar Kelime Eşleşmesi
+  // 0. Personal Watchlist keyword match
   if (Array.isArray(watchlist) && watchlist.length > 0) {
     for (const kw of watchlist) {
       const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -788,123 +801,123 @@ function calculateStudentRank(article, watchlist = []) {
     }
     if (watchMatches.length > 0) {
       score += Math.min(1.5, 0.9 + (watchMatches.length - 1) * 0.3);
-      reasons.push(`Takip listesi eşleşmesi: ${watchMatches.slice(0, 3).join(', ')}`);
+      reasons.push(`Watchlist match: ${watchMatches.slice(0, 3).join(', ')}`);
     }
   }
 
-  // 1. Kaynak Güvenilirliği & Eğitim Önceliği
+  // 1. Source credibility & technical depth
   if (article.readingNow) {
     score = 9.9;
-    reasons.push('Aktif okunan makale (VulnBot)');
-    tags.push('Okunuyor');
+    reasons.push('Featured research paper (VulnBot)');
+    tags.push('Featured');
   } else if (sourceId === 'papers') {
     score += 2.6;
-    reasons.push('Seçilmiş Akademik Makale (LLM × Pentest / Web Exploit)');
-    tags.push('Makale');
+    reasons.push('Curated research paper (LLM x Pentest / Web Exploit)');
+    tags.push('Paper');
   } else if (sourceId === 'arxiv' || sourceId.startsWith('arxiv-')) {
     score += 2.0;
-    reasons.push(`${article.source || 'arXiv'}: Güncel Akademik Araştırma Makalesi`);
+    reasons.push(`${article.source || 'arXiv'}: Recent academic security paper`);
     tags.push(article.source || 'arXiv');
   } else if (sourceId === 'cisa') {
     score += 2.5;
-    reasons.push('CISA KEV: Doğada aktif sömürülen zafiyet');
+    reasons.push('CISA KEV: Actively exploited in the wild');
     tags.push('CISA KEV');
   } else if (sourceId === 'portswigger') {
     score += 2.4;
-    reasons.push('PortSwigger: İleri Düzey Web Zafiyeti Araştırması');
+    reasons.push('PortSwigger: Advanced web vulnerability research');
     tags.push('Web Pentest');
   } else if (sourceId === 'netsec') {
     score += 1.6;
-    reasons.push('r/netsec: Derin Teknik Analiz & PoC');
+    reasons.push('r/netsec: Deep technical writeup & PoC');
     tags.push('NetSec');
   } else if (sourceId === 'usom') {
     score += 1.4;
-    reasons.push('USOM: Ulusal Tehdit Bildirimi');
+    reasons.push('USOM: National CERT threat advisory');
     tags.push('USOM');
   } else if (article.isCustom) {
     score += 1.0;
-    reasons.push(`Özel RSS kaynağı (${article.source})`);
+    reasons.push(`Custom RSS feed (${article.source})`);
   } else if (sourceId === 'bleeping' || sourceId === 'thn') {
     score += 0.5;
   }
 
-  // 2. Resmi CVE Varlığı & EPSS Sinyali
+  // 2. CVE presence & EPSS probability signal
   if (cves.length > 0) {
     score += 1.2;
     tags.push(`${cves.length} CVE`);
     const maxEpss = getArticleMaxEpss(article);
     if (maxEpss && maxEpss.epss >= 30) {
       score += 0.8;
-      reasons.push(`Yüksek EPSS istismar olasılığı (%${maxEpss.epss})`);
+      reasons.push(`High EPSS exploitation probability (${maxEpss.epss}%)`);
     }
   }
 
-  // 3. Siber Güvenlik Öğrencisi Müfredatı & Uygulamalı Pentest Başlıkları
-  if (/\b(rce|remote code execution|command injection|arbitrary code execution|code execution|uzaktan kod y[uü]r[uü]tme)\b/i.test(text)) {
+  // 3. Technical vulnerability & pentest topics
+  if (/\b(rce|remote code execution|command injection|arbitrary code execution|code execution)\b/i.test(text)) {
     score += 2.6;
-    reasons.push('Kritik RCE: Uzaktan Kod Yürütme Mekanizması');
+    reasons.push('Critical RCE: Remote code execution vector');
     tags.push('RCE');
   }
 
   if (/\b(sql injection|sqli|cross-site scripting|xss|ssrf|server-side request forgery|csrf|idor|insecure direct object|path traversal|directory traversal|local file inclusion|lfi|rfi|ssti|template injection|deserialization|auth bypass|authentication bypass|broken access control|session hijacking)\b/i.test(text)) {
     score += 2.3;
-    reasons.push('Web Zafiyeti Mekanizması (Pentest Müfredatı)');
+    reasons.push('Web exploitation mechanics');
     tags.push('Web Exploit');
   }
 
-  if (/\b(zero-day|0-day|zero day|sıfır[- ]gün|buffer overflow|heap overflow|use-after-free|uaf|memory corruption|privilege escalation|privesc|yetki y[uü]kseltme|local privilege escalation|lpe|kernel exploit)\b/i.test(text)) {
+  if (/\b(zero-day|0-day|zero day|buffer overflow|heap overflow|use-after-free|uaf|memory corruption|privilege escalation|privesc|local privilege escalation|lpe|kernel exploit)\b/i.test(text)) {
     score += 2.2;
-    reasons.push('Sıfır-Gün / Bellek Bozulması / Yetki Yükseltme');
+    reasons.push('Zero-day / memory corruption / privilege escalation');
     tags.push('PrivEsc/0-Day');
   }
 
   if (/\b(poc|proof of concept|exploit released|weaponized|metasploit|nuclei|reverse shell|web shell|exploit script|github repository)\b/i.test(text)) {
     score += 1.8;
-    reasons.push('Çalışan PoC / İstismar Kodu Yayında');
+    reasons.push('Public PoC / exploit code available');
     tags.push('PoC');
   }
 
   if (/\b(llm|large language model|prompt injection|jailbreak|multi-agent|autonomous penetration|penetration testing|pentest|rag|agentic|p2sql|vulnbot|pentestgpt)\b/i.test(text)) {
     score += 2.2;
-    reasons.push('LLM Güvenliği & Otonom Pentest Araştırması');
+    reasons.push('LLM security & autonomous pentesting research');
     tags.push('LLM Sec');
   }
 
   if (/\b(active directory|kerberos|domain controller|smb|ntlm|golden ticket|silver ticket|pass-the-hash|bloodhound|ldap|lateral movement|pivoting|tunneling|c2|command and control|cobalt strike|ransomware|wireshark|packet|nids|intrusion detection|conformal prediction|adversarial|anomaly detection|botnet|malware)\b/i.test(text)) {
     score += 1.6;
-    reasons.push('Kurumsal Ağ, AD & Protokol Analizi');
+    reasons.push('Network, AD, NIDS & protocol security');
     tags.push('AD/Network');
   }
 
-  // 4. Düşük Öncelikli PR / Finans Filtresi
+  // 4. Low-priority corporate PR / financial filter
   if (/\b(raises|funding|series [a-d]|valuation|\$\d+ million|\$\d+ billion|acquires|acquisition|merger|ipo|quarterly earnings|revenue grew|venture capital|stock plunged|stock surges|antitrust lawsuit|patent infringement|legal battle|ceo steps down|appointed ceo)\b/i.test(text)) {
     score -= 3.5;
-    reasons.push('Kurumsal Finans / PR Haberi');
+    reasons.push('Corporate finance / PR news');
     tags.push('PR');
   }
 
   if (/\b(white house|executive order|eu parliament|senate committee|gdpr fine|compliance audit|policy framework)\b/i.test(text) && !/\b(cve|vulnerability|exploit|rce)\b/i.test(text)) {
     score -= 2.0;
-    reasons.push('Regülasyon Duyurusu');
+    reasons.push('Policy / regulatory announcement');
   }
 
   score = Math.max(1.0, Math.min(10.0, score));
   score = Math.round(score * 10) / 10;
 
   let tier = 'medium';
-  let tierLabel = 'Orta';
+  let tierLabel = 'Medium';
   if (score >= 8.5) {
     tier = 'must-read';
-    tierLabel = 'Kritik';
+    tierLabel = 'Critical';
   } else if (score >= 7.0) {
     tier = 'high';
-    tierLabel = 'Yüksek';
+    tierLabel = 'High';
   } else if (score < 5.0) {
     tier = 'low';
-    tierLabel = 'Düşük';
+    tierLabel = 'Low';
   }
 
-  const primaryReason = reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'Genel Güvenlik Tehdidi';
+  const primaryReason = reasons.length > 0 ? reasons.slice(0, 2).join(' · ') : 'General security advisory';
   const mitre = extractMitreTechniques(text);
 
   return {
@@ -918,39 +931,37 @@ function calculateStudentRank(article, watchlist = []) {
   };
 }
 
-// Helper: Öğrenci için tavsiye cümlesi
 function getStudentRecommendation(rank) {
   if (rank.score >= 8.5) {
-    return 'Bu konu vahşi doğada aktif sömürülen veya temel exploit zincirine (RCE, Auth Bypass, CISA KEV) dayanan kritik bir gelişmedir. Bir siber güvenlik öğrencisinin teoriyi geçip lab ortamında (Burp Suite, Wireshark, Metasploit) zafiyet mekanizmasını kesinlikle incelemesi önerilir.';
+    return 'High-impact vulnerability or actively exploited chain (RCE, auth bypass, CISA KEV). Recommended for hands-on lab analysis, detection rule review, and mitigation study.';
   } else if (rank.score >= 7.0) {
-    return 'Önemli teknik ayrıntılar ve pratik istismar/savunma mekanizmaları barındırmaktadır. SOC analizi veya web pentest çalışmalarınızda karşıt-önlem (mitigation) ve tespit (detection) yöntemlerini incelemeniz tavsiye edilir.';
+    return 'Contains actionable technical details and exploit or defense mechanics. Worth reviewing for detection engineering and web/network pentesting workflows.';
   } else if (rank.score >= 5.0) {
-    return 'Genel tehdit farkındalığı ve sektör takibi için okunabilir orta öncelikli bir gelişmedir.';
+    return 'Moderate-priority item useful for general threat awareness and industry tracking.';
   } else {
-    return 'Teknik istismar veya zafiyet analizi barındırmayan kurumsal/finansal bir haberdir. Teknik çalışma zamanınızı daha yüksek öncelikli (8.5+) zafiyet analizlerine ayırmanız önerilir.';
+    return 'Mostly corporate or policy coverage without technical exploit details. Prioritize higher-ranked (8.5+) advisories during study blocks.';
   }
 }
 
 class CyberSecPulsePlugin extends Plugin {
   async onload() {
-    console.log('[CyberSec Pulse] Plugin loaded.');
     await this.loadSettings();
 
     this.registerView(VIEW_TYPE_CYBERSEC, (leaf) => new CyberSecPulseView(leaf, this));
 
-    this.addRibbonIcon('shield', 'CyberSec Pulse: Threat Radar', () => {
+    this.addRibbonIcon('shield', 'Open CyberSec Pulse', () => {
       this.activateView();
     });
 
     this.addCommand({
-      id: 'open-cybersec-pulse-panel',
-      name: 'Open CyberSec Pulse Radar',
+      id: 'open-panel',
+      name: 'Open threat radar panel',
       callback: () => this.activateView()
     });
 
     this.addCommand({
-      id: 'open-cybersec-pulse-papers',
-      name: 'Siber Güvenlik Makalelerini Aç (Academic Papers / arXiv cs.CR)',
+      id: 'open-papers',
+      name: 'Open academic security papers',
       callback: async () => {
         await this.activateView();
         const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
@@ -962,7 +973,7 @@ class CyberSecPulsePlugin extends Plugin {
 
     this.addCommand({
       id: 'save-current-article',
-      name: 'Mevcut Haberi Not Olarak Kaydet (Save Current Article to Vault)',
+      name: 'Clip current item to vault',
       callback: async () => {
         const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
         if (leaves.length > 0 && leaves[0].view) {
@@ -976,8 +987,8 @@ class CyberSecPulsePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'save-all-feeds-to-vault',
-      name: 'Tüm Haber Akışını Vault\'a Not Olarak Kaydet (Auto-Clip All)',
+      id: 'save-all-feeds',
+      name: 'Clip visible feed to vault',
       callback: async () => {
         const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
         if (leaves.length > 0 && leaves[0].view) {
@@ -990,16 +1001,15 @@ class CyberSecPulsePlugin extends Plugin {
 
     this.addCommand({
       id: 'fetch-and-auto-save',
-      name: 'Haberleri Yenile ve Otomatik Not Al (Refresh & Auto-Save)',
+      name: 'Refresh feeds and auto-clip',
       callback: async () => {
         await this.autoFetchAndSaveAll(false);
       }
     });
 
-    // Conflict-free unbound global commands (user can optionally assign hotkeys in Settings -> Hotkeys)
     this.addCommand({
-      id: 'cybersec-pulse-next-story',
-      name: 'Sonraki Habere Geç (Next Threat)',
+      id: 'next-story',
+      name: 'Next item',
       callback: () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
         if (leaf && leaf.view && typeof leaf.view.nextArticle === 'function') {
@@ -1009,8 +1019,8 @@ class CyberSecPulsePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-prev-story',
-      name: 'Önceki Habere Geç (Previous Threat)',
+      id: 'prev-story',
+      name: 'Previous item',
       callback: () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
         if (leaf && leaf.view && typeof leaf.view.prevArticle === 'function') {
@@ -1020,8 +1030,8 @@ class CyberSecPulsePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-open-reader',
-      name: 'Seçili Haberi Okuyucuda Aç (Open Selected in Reader)',
+      id: 'open-reader',
+      name: 'Open selected item in reader',
       callback: () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
         if (leaf && leaf.view && typeof leaf.view.openCurrentInReader === 'function') {
@@ -1031,8 +1041,8 @@ class CyberSecPulsePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-toggle-read',
-      name: 'Seçili Haberin Okundu Durumunu Değiştir (Toggle Read)',
+      id: 'toggle-read',
+      name: 'Toggle read status',
       callback: async () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
         if (leaf && leaf.view && typeof leaf.view.toggleCurrentRead === 'function') {
@@ -1042,8 +1052,8 @@ class CyberSecPulsePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-refresh-feeds',
-      name: 'Akışları Yenile (Refresh Feeds)',
+      id: 'refresh-feeds',
+      name: 'Refresh feeds',
       callback: async () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
         if (leaf && leaf.view && typeof leaf.view.fetchAllFeeds === 'function') {
@@ -1053,32 +1063,32 @@ class CyberSecPulsePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-export-briefing',
-      name: 'Günlük Tehdit Bülteni Oluştur (Export Daily Briefing)',
+      id: 'export-daily-briefing',
+      name: 'Export daily threat briefing',
       callback: async () => {
         await this.exportDailyBriefing();
       }
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-reading-progress',
-      name: 'Okuma Serisi ve Rütbe Durumunu Aç (Open Reading Streak & Rank)',
+      id: 'open-reading-progress',
+      name: 'Open reading streak and radar',
       callback: () => {
         new ReadingProgressModal(this.app, this).open();
       }
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-export-weekly',
-      name: 'Haftalık Tehdit ve Okuma Özeti Oluştur (Export Weekly Digest)',
+      id: 'export-weekly-digest',
+      name: 'Export weekly threat and reading digest',
       callback: async () => {
         await this.exportWeeklyDigest();
       }
     });
 
     this.addCommand({
-      id: 'cybersec-pulse-open-bookmarks',
-      name: 'Sonra Oku Listesini Aç (Open Read Later Queue)',
+      id: 'open-bookmarks',
+      name: 'Open read later queue',
       callback: async () => {
         await this.activateView();
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
@@ -1192,7 +1202,7 @@ class CyberSecPulsePlugin extends Plugin {
           if (saved) savedCount++;
         }
         if (savedCount > 0) {
-          new Notice(`CyberSec Pulse: ${savedCount} yeni tehdit haberi otomatik not alındı.`);
+          new Notice(`CyberSec Pulse: Auto-clipped ${savedCount} new threat notes.`);
         }
       }
     } catch (err) {
@@ -1261,17 +1271,15 @@ class CyberSecPulsePlugin extends Plugin {
       const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC)[0];
       const sourceArticles = (leaf && leaf.view && Array.isArray(leaf.view.articles) && leaf.view.articles.length > 0)
         ? leaf.view.articles
-        : [];
+        : this.getCachedArticles();
       if (sourceArticles.length === 0) {
-        new Notice('CyberSec Pulse: Bülten oluşturmak için önce paneli açıp akışları yükleyin.');
+        new Notice('CyberSec Pulse: Open the panel and load feeds before exporting a briefing.');
         return;
       }
 
       const today = getLocalDateStr();
-      const folderPath = normalizePath(this.settings.briefingFolder || this.settings.saveFolder || 'Areas/CyberSecurity/Haberler');
-      if (!this.app.vault.getAbstractFileByPath(folderPath)) {
-        await this.app.vault.createFolder(folderPath);
-      }
+      const folderPath = normalizePath(this.settings.briefingFolder || this.settings.saveFolder || 'CyberSec Pulse/Briefings');
+      await ensureFolderExists(this.app, folderPath);
 
       const clustered = this.settings.clusterByCVE !== false ? clusterArticlesByCVE(sourceArticles) : sourceArticles;
       const topCritical = clustered.filter(a => (a.studentRank?.score || 0) >= 8.0).slice(0, 12);
@@ -1282,32 +1290,32 @@ class CyberSecPulsePlugin extends Plugin {
         const rank = a.studentRank || calculateStudentRank(a, this.getWatchlist());
         const epss = getArticleMaxEpss(a);
         const cveStr = a.cves && a.cves.length > 0 ? ` · \`${a.cves[0]}\`` : '';
-        const epssStr = epss ? ` (EPSS %${epss.epss})` : '';
+        const epssStr = epss ? ` (EPSS ${epss.epss}%)` : '';
         const mitreStr = rank.mitre && rank.mitre.length > 0 ? ` · ${rank.mitre.slice(0, 2).map(m => `\`${m.id}\``).join(' ')}` : '';
         return `- **[${rank.score.toFixed(1)}]** [${a.title}](${a.link}) — *${a.source}*${cveStr}${epssStr}${mitreStr}`;
       };
 
       const lines = [
         '---',
-        `title: "Günlük Tehdit Bülteni — ${today}"`,
+        `title: "Daily Threat Briefing — ${today}"`,
         `date: ${today}`,
         'tags:',
         '  - cybersec/briefing',
         '---',
         '',
-        `# Günlük Tehdit Bülteni (${today})`,
+        `# Daily Threat Briefing (${today})`,
         '',
-        `> Özet: **${topCritical.length}** yüksek öncelikli kayıt · Bugün **${readArticles.length}** kayıt okundu.`,
+        `> Summary: **${topCritical.length}** high-priority items · **${readArticles.length}** items read today.`,
         '',
-        '## Öne Çıkan Kritik Tehditler (8.0+)',
-        ...(topCritical.length > 0 ? topCritical.map(formatBullet) : ['- Bugün 8.0+ kritik kayıt bulunmuyor.']),
+        '## Top Critical Threats (8.0+)',
+        ...(topCritical.length > 0 ? topCritical.map(formatBullet) : ['- No 8.0+ critical items detected today.']),
         '',
-        '## Bugün Okunanlar',
-        ...(readArticles.length > 0 ? readArticles.map(formatBullet) : ['- Bugün henüz okunmuş kayıt yok.']),
+        '## Read Today',
+        ...(readArticles.length > 0 ? readArticles.map(formatBullet) : ['- No items marked as read today yet.']),
         ''
       ];
 
-      const filePath = normalizePath(`${folderPath}/Tehdit_Bulteni_${today}.md`);
+      const filePath = normalizePath(`${folderPath}/Threat_Briefing_${today}.md`);
       const existing = this.app.vault.getAbstractFileByPath(filePath);
       let file;
       if (existing) {
@@ -1317,10 +1325,10 @@ class CyberSecPulsePlugin extends Plugin {
         file = await this.app.vault.create(filePath, lines.join('\n'));
       }
       this.app.workspace.getLeaf(false).openFile(file);
-      new Notice(`CyberSec Pulse: Günlük bülten oluşturuldu (${today}).`);
+      new Notice(`CyberSec Pulse: Daily briefing created (${today}).`);
     } catch (err) {
       console.error('[CyberSec Pulse] Briefing export error:', err);
-      new Notice(`Bülten oluşturulamadı: ${err.message}`);
+      new Notice(`Could not create briefing: ${err.message}`);
     }
   }
 
@@ -1433,27 +1441,27 @@ class CyberSecPulsePlugin extends Plugin {
   async appendHighlightToNote(article, rawQuote, cachedText = '') {
     const cleanQuote = String(rawQuote || '').replace(/\s+/g, ' ').trim();
     if (cleanQuote.length < 6) {
-      new Notice('CyberSec Pulse: Alıntılamak için en az birkaç kelime seç.');
+      new Notice('CyberSec Pulse: Select at least a few words to highlight.');
       return { success: false };
     }
     try {
       const res = await saveArticleAsNote(this.app, this, article, true, cachedText);
       if (!res || !res.success || !res.file) {
-        new Notice('CyberSec Pulse: Alıntı için hedef not oluşturulamadı.');
+        new Notice('CyberSec Pulse: Could not create target note for highlight.');
         return { success: false };
       }
 
       const content = await this.app.vault.read(res.file);
       const stamp = getLocalDateStr();
-      const quoteBlock = `> "${cleanQuote}"\n> — *Alıntı (${stamp})*`;
+      const quoteBlock = `> "${cleanQuote}"\n> — *Highlight (${stamp})*`;
 
       let updated;
-      if (/^##\s+Önemli Alıntılar\b/m.test(content)) {
-        updated = content.replace(/(^##\s+Önemli Alıntılar[^\n]*\n)/m, `$1\n${quoteBlock}\n`);
-      } else if (/^##\s+Anki Kartı\b/m.test(content)) {
-        updated = content.replace(/(^##\s+Anki Kartı\b)/m, `## Önemli Alıntılar\n\n${quoteBlock}\n\n---\n\n$1`);
+      if (/^##\s+Key Highlights\b/m.test(content)) {
+        updated = content.replace(/(^##\s+Key Highlights[^\n]*\n)/m, `$1\n${quoteBlock}\n`);
+      } else if (/^##\s+Anki Flashcard\b/m.test(content)) {
+        updated = content.replace(/(^##\s+Anki Flashcard\b)/m, `## Key Highlights\n\n${quoteBlock}\n\n---\n\n$1`);
       } else {
-        updated = `${content.trimEnd()}\n\n## Önemli Alıntılar\n\n${quoteBlock}\n`;
+        updated = `${content.trimEnd()}\n\n## Key Highlights\n\n${quoteBlock}\n`;
       }
 
       await this.app.vault.modify(res.file, updated);
@@ -1468,7 +1476,6 @@ class CyberSecPulsePlugin extends Plugin {
         stats.xp += XP_RULES.highlightSaved;
         stats.highlightCountsByArticle[artKey] = artCount + 1;
       }
-      // Cap map size
       const hKeys = Object.keys(stats.highlightCountsByArticle);
       if (hKeys.length > 500) {
         hKeys.slice(0, hKeys.length - 500).forEach(k => delete stats.highlightCountsByArticle[k]);
@@ -1476,15 +1483,15 @@ class CyberSecPulsePlugin extends Plugin {
 
       await this.saveData(this.settings);
       const newRank = getRankForXp(stats.xp);
-      new Notice('CyberSec Pulse: Alıntı Vault notuna eklendi.');
+      new Notice('CyberSec Pulse: Highlight appended to note.');
       if (newRank.current.level > prevRank) {
-        new Notice(`CyberSec Pulse: Yeni rütbe — ${newRank.current.title} (${stats.xp} puan)`);
+        new Notice(`CyberSec Pulse: Rank up — ${newRank.current.title} (${stats.xp} pts)`);
       }
       this.refreshOpenViews();
       return { success: true, file: res.file };
     } catch (err) {
       console.error('[CyberSec Pulse] Highlight save error:', err);
-      new Notice(`Alıntı eklenemedi: ${err.message}`);
+      new Notice(`Failed to save highlight: ${err.message}`);
       return { success: false };
     }
   }
@@ -1498,17 +1505,14 @@ class CyberSecPulsePlugin extends Plugin {
 
       const today = getLocalDateStr();
       const weekStart = shiftLocalDate(today, -6);
-      const folderPath = normalizePath(this.settings.briefingFolder || this.settings.saveFolder || 'Areas/CyberSecurity/Haberler');
-      if (!this.app.vault.getAbstractFileByPath(folderPath)) {
-        await this.app.vault.createFolder(folderPath);
-      }
+      const folderPath = normalizePath(this.settings.briefingFolder || this.settings.saveFolder || 'CyberSec Pulse/Briefings');
+      await ensureFolderExists(this.app, folderPath);
 
       const stats = this.ensureReadingStats();
       const streak = this.getStreakInfo();
       const rank = this.getReaderRankInfo();
       const log = this.settings.dailyReadLog || {};
 
-      // Collect all unique keys read in the last 7 days
       const weekReadKeys = new Set();
       let weekActiveDays = 0;
       for (let i = 0; i < 7; i++) {
@@ -1521,7 +1525,6 @@ class CyberSecPulsePlugin extends Plugin {
       const clustered = this.settings.clusterByCVE !== false ? clusterArticlesByCVE(sourceArticles) : sourceArticles;
       const watchlist = this.getWatchlist();
 
-      // Top 5 highest EPSS / priority threats
       const topThreats = [...clustered]
         .filter(a => !a.isPaper)
         .sort((a, b) => {
@@ -1539,7 +1542,7 @@ class CyberSecPulsePlugin extends Plugin {
         const r = a.studentRank || calculateStudentRank(a, watchlist);
         const epss = getArticleMaxEpss(a);
         const cve = a.cves && a.cves.length > 0 ? `\`${a.cves[0]}\`` : '—';
-        const epssStr = epss ? `%${epss.epss}` : '—';
+        const epssStr = epss ? `${epss.epss}%` : '—';
         const safeTitle = String(a.title || '').replace(/\|/g, '\\|');
         return `| **${r.score.toFixed(1)}** | ${cve} | ${epssStr} | ${a.source} | [${safeTitle}](${a.link}) |`;
       };
@@ -1551,7 +1554,7 @@ class CyberSecPulsePlugin extends Plugin {
 
       const lines = [
         '---',
-        `title: "Haftalık Tehdit ve Okuma Özeti (${weekStart} – ${today})"`,
+        `title: "Weekly Threat & Reading Digest (${weekStart} – ${today})"`,
         `date: ${today}`,
         `week_start: ${weekStart}`,
         `reader_rank: "${rank.current.title}"`,
@@ -1561,28 +1564,28 @@ class CyberSecPulsePlugin extends Plugin {
         '  - cybersec/weekly-digest',
         '---',
         '',
-        `# Haftalık Tehdit & Okuma Özeti (${weekStart} – ${today})`,
+        `# Weekly Threat & Reading Digest (${weekStart} – ${today})`,
         '',
-        '## Okuma Performansı ve Rütbe',
-        `- **Rütbe:** ${rank.current.title} (Kademe ${rank.current.level}/${rank.totalRanks} · **${rank.xp} puan**)`,
-        `- **Aktif Seri:** ${streak.currentStreak} gün *(En uzun: ${streak.bestStreak} gün · Son 7 günde ${weekActiveDays}/7 aktif gün)*`,
-        `- **Bu Hafta Okunan:** ${weekReadKeys.size} benzersiz kayıt`,
-        `- **Toplam Birikim:** ${stats.totalArticlesRead} rapor · ${stats.totalPapersRead} akademik makale · ${stats.totalNotesSaved} Vault notu · ${stats.totalHighlights} alıntı`,
+        '## Reading Progress & Rank',
+        `- **Rank:** ${rank.current.title} (Tier ${rank.current.level}/${rank.totalRanks} · **${rank.xp} pts**)`,
+        `- **Active Streak:** ${streak.currentStreak} days *(Best: ${streak.bestStreak} days · ${weekActiveDays}/7 active days this week)*`,
+        `- **Read This Week:** ${weekReadKeys.size} unique items`,
+        `- **All-Time Totals:** ${stats.totalArticlesRead} advisories · ${stats.totalPapersRead} papers · ${stats.totalNotesSaved} vault notes · ${stats.totalHighlights} highlights`,
         '',
-        '## Haftanın En Kritik 5 Tehdidi (EPSS & Öncelik)',
+        '## Top 5 Threats (EPSS & Priority)',
         ...(topThreats.length > 0
-          ? ['| Puan | CVE | EPSS | Kaynak | Başlık |', '| :---: | :---: | :---: | :--- | :--- |', ...topThreats.map(formatThreatRow)]
-          : ['- Önbellekte veya akışta tehdit kaydı bulunmuyor.']),
+          ? ['| Score | CVE | EPSS | Source | Title |', '| :---: | :---: | :---: | :--- | :--- |', ...topThreats.map(formatThreatRow)]
+          : ['- No cached or live threat items available.']),
         '',
-        '## Bu Hafta Okunanlar',
-        ...(readThisWeek.length > 0 ? readThisWeek.map(formatBullet) : ['- Bu hafta eşleşen kayıt bulunamadı.']),
+        '## Read This Week',
+        ...(readThisWeek.length > 0 ? readThisWeek.map(formatBullet) : ['- No items matched from this week.']),
         '',
-        '## Sonra Oku Kuyruğu',
-        ...(bookmarks.length > 0 ? bookmarks.slice(0, 15).map(formatBullet) : ['- Kuyrukta bekleyen kayıt yok.']),
+        '## Read Later Queue',
+        ...(bookmarks.length > 0 ? bookmarks.slice(0, 15).map(formatBullet) : ['- Queue is currently empty.']),
         ''
       ];
 
-      const filePath = normalizePath(`${folderPath}/Haftalik_Ozet_${today}.md`);
+      const filePath = normalizePath(`${folderPath}/Weekly_Digest_${today}.md`);
       const existing = this.app.vault.getAbstractFileByPath(filePath);
       let file;
       if (existing) {
@@ -1592,10 +1595,10 @@ class CyberSecPulsePlugin extends Plugin {
         file = await this.app.vault.create(filePath, lines.join('\n'));
       }
       this.app.workspace.getLeaf(false).openFile(file);
-      new Notice(`CyberSec Pulse: Haftalık özet oluşturuldu (${weekStart} – ${today}).`);
+      new Notice(`CyberSec Pulse: Weekly digest created (${weekStart} – ${today}).`);
     } catch (err) {
       console.error('[CyberSec Pulse] Weekly digest error:', err);
-      new Notice(`Haftalık özet oluşturulamadı: ${err.message}`);
+      new Notice(`Could not create weekly digest: ${err.message}`);
     }
   }
 
@@ -1713,7 +1716,7 @@ class CyberSecPulsePlugin extends Plugin {
     const nextRankInfo = getRankForXp(stats.xp);
     await this.saveData(this.settings);
     if (nextRankInfo.current.level > prevRank) {
-      new Notice(`CyberSec Pulse: Yeni rütbe — ${nextRankInfo.current.title} (${stats.xp} puan)`);
+      new Notice(`CyberSec Pulse: Rank up — ${nextRankInfo.current.title} (${stats.xp} pts)`);
     }
     this.refreshOpenViews();
   }
@@ -1832,16 +1835,16 @@ class CyberSecPulsePlugin extends Plugin {
     await this.saveData(this.settings);
 
     if (freezeUsedToday) {
-      new Notice('CyberSec Pulse: 1 Seri Koruma hakkı kullanıldı, okuma serin devam ediyor.');
+      new Notice('CyberSec Pulse: 1 Streak Freeze applied — your reading streak continues.');
     }
     if (freezeEarnedToday) {
       const sNow = this.getStreakInfo();
-      new Notice(`CyberSec Pulse: ${sNow.currentStreak} günlük seri! +1 Seri Koruma hakkı kazandın.`);
+      new Notice(`CyberSec Pulse: ${sNow.currentStreak}-day streak! Earned +1 Streak Freeze.`);
     }
 
     const newRankInfo = getRankForXp(stats.xp);
     if (isRead && newRankInfo.current.level > prevRankLevel) {
-      new Notice(`CyberSec Pulse: Yeni rütbe — ${newRankInfo.current.title} (${stats.xp} puan)`);
+      new Notice(`CyberSec Pulse: Rank up — ${newRankInfo.current.title} (${stats.xp} pts)`);
     }
 
     if (isRead && this.settings.autoCheckDailyNote !== false && prevTodayCount === 0) {
@@ -1873,7 +1876,7 @@ class CyberSecPulsePlugin extends Plugin {
 
       if (updated !== content) {
         await this.app.vault.modify(file, updated);
-        new Notice(`CyberSec Pulse: ${today} günlük not görevi tamamlandı olarak işaretlendi.`);
+        new Notice(`CyberSec Pulse: Marked ${today} daily note task as completed.`);
         return true;
       }
       return false;
@@ -1959,6 +1962,7 @@ class CyberSecPulseView extends ItemView {
     this.activeFilter = 'all';
     this.activeSource = 'all';
     this.onlyUnread = false;
+    this.isFeedExpanded = false; // Minimalist by default; user expands full list on demand
     this.sortBy = this.plugin.settings.defaultSortBy || 'rank'; // 'rank' or 'date'
     this.searchQuery = '';
     this.isLoading = false;
@@ -2020,7 +2024,7 @@ class CyberSecPulseView extends ItemView {
 
     const brand = topBar.createEl('div', { cls: 'cybersec-pulse-brand' });
     const markWrap = brand.createEl('span', { cls: 'cybersec-pulse-mark' });
-    markWrap.innerHTML = `<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 9h3.2l2-5.2 2.8 10.4 2.2-5.2h4.8"/></svg>`;
+    setIcon(markWrap, 'activity');
     this.pulseMarkEl = markWrap;
 
     brand.createEl('span', { cls: 'cybersec-pulse-title', text: 'CyberSec Pulse' });
@@ -2030,25 +2034,25 @@ class CyberSecPulseView extends ItemView {
 
     this.dailyQuotaEl = controls.createEl('button', {
       cls: 'cybersec-streak-pill',
-      attr: { type: 'button', 'aria-label': 'Okuma serisi ve rütbe durumu' }
+      attr: { type: 'button', 'aria-label': 'Reading streak and academic rank' }
     });
     this.dailyQuotaEl.onclick = () => {
       new ReadingProgressModal(this.app, this.plugin).open();
     };
     this.updateDailyQuotaBadge();
 
-    // Sort Toggle Button (Öncelik vs Tarih)
+    // Sort Toggle Button (Priority vs Date)
     this.sortBtn = controls.createEl('button', {
       cls: 'cybersec-hn-btn cybersec-sort-btn',
-      attr: { 'aria-label': 'Sıralama: Öncelik veya Tarih' },
-      text: this.sortBy === 'rank' ? 'Öncelik' : 'Tarih'
+      attr: { 'aria-label': 'Sort by priority or date' },
+      text: this.sortBy === 'rank' ? 'Priority' : 'Date'
     });
     this.sortBtn.onclick = () => this.toggleSort();
 
     // Auto-advance toggle button
     this.pauseBtn = controls.createEl('button', {
       cls: 'cybersec-hn-btn cybersec-icon-btn',
-      attr: { 'aria-label': 'Otomatik geçişi duraklat / başlat' }
+      attr: { 'aria-label': 'Pause or resume auto-rotation' }
     });
     setIcon(this.pauseBtn, 'pause');
     this.pauseBtn.onclick = () => this.togglePause();
@@ -2056,7 +2060,7 @@ class CyberSecPulseView extends ItemView {
     // Refresh button
     const refreshBtn = controls.createEl('button', {
       cls: 'cybersec-hn-btn cybersec-icon-btn',
-      attr: { 'aria-label': 'Akışı yenile' }
+      attr: { 'aria-label': 'Refresh feeds' }
     });
     setIcon(refreshBtn, 'refresh-cw');
     refreshBtn.onclick = () => this.fetchAllFeeds();
@@ -2072,14 +2076,14 @@ class CyberSecPulseView extends ItemView {
 
     this.searchInput = searchBox.createEl('input', {
       type: 'text',
-      placeholder: 'CVE, kaynak, takip ara...',
+      placeholder: 'Search CVE, source, keyword...',
       cls: 'cybersec-search-input'
     });
 
     this.searchClearBtn = searchBox.createEl('button', {
       cls: 'cybersec-search-clear',
       text: '×',
-      attr: { 'aria-label': 'Aramayı temizle', type: 'button' }
+      attr: { 'aria-label': 'Clear search', type: 'button' }
     });
 
     const syncSearchClear = () => {
@@ -2096,6 +2100,9 @@ class CyberSecPulseView extends ItemView {
 
     this.searchInput.addEventListener('input', (e) => {
       this.searchQuery = e.target.value.toLowerCase().trim();
+      if (this.searchQuery && !this.isFeedExpanded) {
+        this.setFeedExpanded(true);
+      }
       syncSearchClear();
       this.filterAndRender();
     });
@@ -2121,7 +2128,7 @@ class CyberSecPulseView extends ItemView {
 
     this.sourceSelectEl = filterArea.createEl('select', {
       cls: 'dropdown cybersec-source-select',
-      attr: { 'aria-label': 'Kaynak filtresi' }
+      attr: { 'aria-label': 'Filter by source' }
     });
     this.sourceSelectEl.addEventListener('change', () => {
       this.setSource(this.sourceSelectEl.value);
@@ -2129,7 +2136,7 @@ class CyberSecPulseView extends ItemView {
 
     this.rebuildFilterTabs();
 
-    // 3. Lead / Spotlight Story (Hairline separated, signal rail on critical)
+    // 3. Lead / Spotlight Story
     this.rotatorWrapper = container.createEl('div', { cls: 'cybersec-rotator-wrapper' });
 
     this.rotatorWrapper.addEventListener('mouseenter', () => {
@@ -2143,24 +2150,50 @@ class CyberSecPulseView extends ItemView {
     this.progressBar = this.progressTrack.createEl('div', { cls: 'cybersec-progress-bar' });
     this.rotatorCard = this.rotatorWrapper.createEl('div', { cls: 'cybersec-rotator-card' });
 
-    // 4. Wire List Status Strip + 1-Click Unread Toggle
-    const wireHeader = container.createEl('div', { cls: 'cybersec-wire-header' });
-    this.wireTitleEl = wireHeader.createEl('span', { text: 'Akış' });
+    // 4. Collapsible Wire List Header Bar (Collapsed by default for minimalist view)
+    const wireHeader = container.createEl('div', { cls: 'cybersec-wire-header is-collapsible' });
+    const wireToggleBtn = wireHeader.createEl('button', {
+      cls: 'cybersec-wire-toggle-btn',
+      attr: { type: 'button', 'aria-label': 'Expand or collapse full feed list (l)' }
+    });
+    this.wireChevronEl = wireToggleBtn.createSpan({ cls: 'cybersec-wire-chevron' });
+    setIcon(this.wireChevronEl, 'chevron-right');
+    this.wireTitleEl = wireToggleBtn.createSpan({ text: 'Feed' });
+    wireToggleBtn.onclick = () => this.toggleFeedExpanded();
+
     const wireHeaderRight = wireHeader.createEl('div', { cls: 'cybersec-wire-header-right' });
     this.unreadToggleBtn = wireHeaderRight.createEl('button', {
       cls: 'cybersec-unread-toggle',
-      text: 'Okunmamış',
-      attr: { type: 'button', 'aria-label': 'Sadece okunmamış kayıtları göster (u)' }
+      text: 'Unread',
+      attr: { type: 'button', 'aria-label': 'Show unread items only (u)' }
     });
-    this.unreadToggleBtn.onclick = () => this.toggleOnlyUnread();
-    this.wireCountEl = wireHeaderRight.createEl('span', { text: '0 kayıt' });
+    this.unreadToggleBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.toggleOnlyUnread();
+    };
+    this.wireCountEl = wireHeaderRight.createEl('span', { cls: 'cybersec-wire-count', text: '0 items' });
+    this.wireCountEl.onclick = () => this.toggleFeedExpanded();
 
-    // 5. Wire Stream List
-    this.wireList = container.createEl('div', { cls: 'cybersec-wire-list' });
+    // 5. Wire Stream List (Expandable on demand)
+    this.wireList = container.createEl('div', { cls: 'cybersec-wire-list is-collapsed' });
 
-    // 6. Quiet Keybind Footer (Click ? or press ? for full reference)
+    // 6. Quiet Keybind Footer
     this.keyFooter = container.createEl('div', { cls: 'cybersec-key-footer' });
     this.renderKeyFooter();
+  }
+
+  setFeedExpanded(expanded) {
+    this.isFeedExpanded = Boolean(expanded);
+    if (this.wireList) {
+      this.wireList.toggleClass('is-collapsed', !this.isFeedExpanded);
+    }
+    if (this.wireChevronEl) {
+      setIcon(this.wireChevronEl, this.isFeedExpanded ? 'chevron-down' : 'chevron-right');
+    }
+  }
+
+  toggleFeedExpanded() {
+    this.setFeedExpanded(!this.isFeedExpanded);
   }
 
   renderKeyFooter() {
@@ -2170,18 +2203,19 @@ class CyberSecPulseView extends ItemView {
     if (this.showKeyHelp) {
       const grid = this.keyFooter.createEl('div', { cls: 'cybersec-key-help-grid' });
       const items = [
-        ['j / k', 'gezin'],
-        ['Enter / o', 'oku'],
-        ['s', 'not al'],
-        ['b', 'sonra oku'],
-        ['m', 'okundu'],
-        ['u', 'okunmamış'],
-        ['v', 'kaynak'],
-        ['/', 'ara'],
-        ['1–5', 'sekme'],
-        ['r', 'yenile'],
-        ['p', 'duraklat'],
-        ['?', 'kapat']
+        ['j / k', 'nav'],
+        ['Enter / o', 'read'],
+        ['s', 'clip'],
+        ['b', 'read later'],
+        ['m', 'mark read'],
+        ['u', 'unread'],
+        ['l', 'toggle list'],
+        ['v', 'source'],
+        ['/', 'search'],
+        ['1–5', 'tabs'],
+        ['r', 'refresh'],
+        ['p', 'pause'],
+        ['?', 'close']
       ];
       items.forEach(([key, label]) => {
         const cell = grid.createEl('span', { cls: 'cybersec-key-item' });
@@ -2190,11 +2224,11 @@ class CyberSecPulseView extends ItemView {
       });
     } else {
       const bar = this.keyFooter.createEl('div', { cls: 'cybersec-key-compact' });
-      bar.createSpan({ text: 'j/k gezin · Enter oku · s not al · m okundu · / ara' });
+      bar.createSpan({ text: 'j/k nav · Enter read · s clip · b later · l list · / search' });
       const helpBtn = bar.createEl('button', {
         cls: 'cybersec-key-toggle',
         text: '?',
-        attr: { 'aria-label': 'Tüm klavye kısayollarını göster' }
+        attr: { 'aria-label': 'Show keyboard shortcuts' }
       });
       helpBtn.onclick = (e) => {
         e.stopPropagation();
@@ -2223,7 +2257,7 @@ class CyberSecPulseView extends ItemView {
     if (!article) return;
     if (isArticleSaved(this.app, this.plugin, article)) {
       const safeTitle = article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-      const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler'}/${safeTitle}.md`);
+      const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
       const file = this.app.vault.getAbstractFileByPath(filePath);
       if (file) this.app.workspace.getLeaf(false).openFile(file);
       return;
@@ -2252,9 +2286,9 @@ class CyberSecPulseView extends ItemView {
       return;
     }
 
-    // 3. NEVER intercept if a modal is open or this view is not the active Obsidian leaf
+    // 3. NEVER intercept if a modal is open or this view is not the active Obsidian view
     if (document.querySelector('.modal-container')) return;
-    if (this.app.workspace.activeLeaf !== this.leaf) return;
+    if (this.app.workspace.getActiveViewOfType(CyberSecPulseView) !== this) return;
 
     const key = e.key;
     if (key === 'j' || key === 'ArrowDown') {
@@ -2278,6 +2312,9 @@ class CyberSecPulseView extends ItemView {
     } else if (key === 'u') {
       e.preventDefault();
       this.toggleOnlyUnread();
+    } else if (key === 'l') {
+      e.preventDefault();
+      this.toggleFeedExpanded();
     } else if (key === 'v') {
       const article = this.filteredArticles[this.currentIndex];
       if (article && article.link) {
@@ -2310,7 +2347,7 @@ class CyberSecPulseView extends ItemView {
     const article = this.filteredArticles[this.currentIndex];
     if (!article) return;
     const added = await this.plugin.toggleBookmark(article);
-    new Notice(added ? 'CyberSec Pulse: "Sonra Oku" listesine eklendi.' : 'CyberSec Pulse: "Sonra Oku" listesinden çıkarıldı.');
+    new Notice(added ? 'CyberSec Pulse: Added to Read Later.' : 'CyberSec Pulse: Removed from Read Later.');
   }
 
   toggleOnlyUnread() {
@@ -2333,11 +2370,11 @@ class CyberSecPulseView extends ItemView {
 
     // Primary view tabs
     const primaryTabs = [
-      { id: 'all', label: 'Tümü' },
-      { id: 'must-read', label: 'Kritik' },
-      ...(hasWatchlist ? [{ id: 'watchlist', label: 'Takip' }] : []),
-      { id: 'papers', label: 'Makaleler' },
-      { id: 'bookmarks', label: bookmarkCount > 0 ? `Sonra Oku (${bookmarkCount})` : 'Sonra Oku' }
+      { id: 'all', label: 'All' },
+      { id: 'must-read', label: 'Critical' },
+      ...(hasWatchlist ? [{ id: 'watchlist', label: 'Watch' }] : []),
+      { id: 'papers', label: 'Papers' },
+      { id: 'bookmarks', label: bookmarkCount > 0 ? `Later (${bookmarkCount})` : 'Later' }
     ];
 
     this.chipButtons = {};
@@ -2355,7 +2392,7 @@ class CyberSecPulseView extends ItemView {
     if (this.sourceSelectEl) {
       this.sourceSelectEl.empty();
       const sourceOptions = [
-        { id: 'all', label: 'Tüm kaynaklar' },
+        { id: 'all', label: 'All sources' },
         ...(this.isFeedEnabled('cisa') ? [{ id: 'cisa', label: 'CISA KEV' }] : []),
         ...(this.isFeedEnabled('portswigger') ? [{ id: 'portswigger', label: 'PortSwigger' }] : []),
         ...(this.isFeedEnabled('bleeping') ? [{ id: 'bleeping', label: 'Bleeping' }] : []),
@@ -2366,7 +2403,7 @@ class CyberSecPulseView extends ItemView {
         ...(this.isFeedEnabled('arxiv-ai') ? [{ id: 'arxiv-ai', label: 'arXiv cs.AI' }] : []),
         ...(this.isFeedEnabled('arxiv-ni') ? [{ id: 'arxiv-ni', label: 'arXiv cs.NI' }] : []),
         ...(this.isFeedEnabled('arxiv-lg') ? [{ id: 'arxiv-lg', label: 'arXiv cs.LG' }] : []),
-        ...(hasCustom ? [{ id: 'custom', label: 'Özel RSS' }] : [])
+        ...(hasCustom ? [{ id: 'custom', label: 'Custom RSS' }] : [])
       ];
 
       if (!sourceOptions.some(opt => opt.id === this.activeSource)) {
@@ -2402,7 +2439,7 @@ class CyberSecPulseView extends ItemView {
 
     this.dailyQuotaEl.createSpan({
       cls: 'cybersec-streak-days',
-      text: `${streak.currentStreak}g`
+      text: `${streak.currentStreak}d`
     });
 
     this.dailyQuotaEl.createSpan({ cls: 'cybersec-streak-sep', text: '·' });
@@ -2413,11 +2450,11 @@ class CyberSecPulseView extends ItemView {
     });
 
     const statusLine = streak.readToday
-      ? `Bugün ${streak.todayCount} okuma tamamlandı`
+      ? `${streak.todayCount} read today`
       : streak.atRisk
-        ? `Seriyi (${streak.currentStreak} gün) korumak için bugün 1 okuma bekleniyor`
-        : 'Bugün henüz okuma yapılmadı';
-    this.dailyQuotaEl.title = `${rank.current.title} (${rank.xp} puan) · Seri: ${streak.currentStreak} gün · ${statusLine} (Detay için tıkla)`;
+        ? `Read 1 item today to keep your ${streak.currentStreak}-day streak`
+        : 'No reads logged today yet';
+    this.dailyQuotaEl.title = `${rank.current.title} (${rank.xp} pts) · Streak: ${streak.currentStreak}d · ${statusLine} (Click for details)`;
   }
 
   recalculateRanks() {
@@ -2475,11 +2512,11 @@ class CyberSecPulseView extends ItemView {
   updateWireHeaderTitle() {
     if (!this.wireTitleEl) return;
     const labelMap = {
-      all: 'Tüm Akış',
-      watchlist: 'Takip',
-      'must-read': 'Kritik',
-      papers: 'Makaleler',
-      bookmarks: 'Sonra Oku'
+      all: 'All Feed',
+      watchlist: 'Watchlist',
+      'must-read': 'Critical',
+      papers: 'Papers',
+      bookmarks: 'Read Later'
     };
     const sourceMap = {
       cisa: 'CISA KEV',
@@ -2492,7 +2529,7 @@ class CyberSecPulseView extends ItemView {
       'arxiv-ai': 'arXiv cs.AI',
       'arxiv-ni': 'arXiv cs.NI',
       'arxiv-lg': 'arXiv cs.LG',
-      custom: 'Özel RSS'
+      custom: 'Custom RSS'
     };
     const parts = [];
     if (this.activeFilter !== 'all' || this.activeSource === 'all') {
@@ -2501,14 +2538,14 @@ class CyberSecPulseView extends ItemView {
     if (this.activeSource && this.activeSource !== 'all') {
       parts.push(sourceMap[this.activeSource] || this.activeSource.toUpperCase());
     }
-    parts.push(this.sortBy === 'rank' ? 'Öncelik' : 'Tarih');
+    parts.push(this.sortBy === 'rank' ? 'Priority' : 'Date');
     this.wireTitleEl.setText(parts.join(' · '));
   }
 
   toggleSort() {
     this.sortBy = this.sortBy === 'rank' ? 'date' : 'rank';
     if (this.sortBtn) {
-      this.sortBtn.setText(this.sortBy === 'rank' ? 'Öncelik' : 'Tarih');
+      this.sortBtn.setText(this.sortBy === 'rank' ? 'Priority' : 'Date');
     }
     this.updateWireHeaderTitle();
     this.filterAndRender();
@@ -2597,7 +2634,7 @@ class CyberSecPulseView extends ItemView {
     if (this.filteredArticles.length === 0) {
       this.rotatorWrapper.removeClass('is-critical');
       const emptyEl = this.rotatorCard.createEl('div', { cls: 'cybersec-wire-empty' });
-      emptyEl.setText(this.isLoading ? 'Akışlar yükleniyor...' : 'Filtreyle eşleşen kayıt bulunamadı.');
+      emptyEl.setText(this.isLoading ? 'Loading intelligence feeds...' : 'No items match the current filter.');
       return;
     }
 
@@ -2622,7 +2659,7 @@ class CyberSecPulseView extends ItemView {
       cls: `cybersec-score-num ${isCritical ? 'is-critical' : ''}`,
       text: rank.score.toFixed(1)
     });
-    scoreEl.title = `Öncelik Puanı: ${rank.score}/10 (${rank.tierLabel})`;
+    scoreEl.title = `Priority score: ${rank.score}/10 (${rank.tierLabel})`;
 
     metaLeft.createEl('span', { cls: 'cybersec-meta-sep', text: '·' });
     metaLeft.createEl('span', { cls: 'cybersec-meta-source', text: article.source });
@@ -2641,14 +2678,14 @@ class CyberSecPulseView extends ItemView {
 
     const prevBtn = nav.createEl('button', {
       cls: 'cybersec-rotator-btn',
-      attr: { 'aria-label': 'Önceki' }
+      attr: { 'aria-label': 'Previous' }
     });
     setIcon(prevBtn, 'chevron-left');
     prevBtn.onclick = (e) => { e.stopPropagation(); this.prevArticle(); };
 
     const nextBtn = nav.createEl('button', {
       cls: 'cybersec-rotator-btn',
-      attr: { 'aria-label': 'Sonraki' }
+      attr: { 'aria-label': 'Next' }
     });
     setIcon(nextBtn, 'chevron-right');
     nextBtn.onclick = (e) => { e.stopPropagation(); this.nextArticle(); };
@@ -2662,7 +2699,7 @@ class CyberSecPulseView extends ItemView {
       new ArticleReaderModal(this.app, this.plugin, article).open();
     };
 
-    // 3. Quiet Analysis Line (No card-in-card!)
+    // 3. Quiet Analysis Line
     if (rank.reason) {
       this.rotatorCard.createEl('div', {
         cls: 'cybersec-analysis-line',
@@ -2693,7 +2730,7 @@ class CyberSecPulseView extends ItemView {
       if (maxEpss) {
         const epssWrap = intelStrip.createEl('span', {
           cls: 'cybersec-epss-inline',
-          attr: { title: `FIRST.org EPSS 30 günlük istismar olasılığı · Yüzdelik %${maxEpss.percentile}` }
+          attr: { title: `FIRST.org EPSS 30-day exploit probability · Percentile ${maxEpss.percentile}%` }
         });
         epssWrap.createEl('span', { text: `EPSS ${maxEpss.epss}%` });
         const track = epssWrap.createEl('span', { cls: 'cybersec-epss-track' });
@@ -2714,7 +2751,7 @@ class CyberSecPulseView extends ItemView {
       if (relatedCount > 0) {
         intelStrip.createEl('span', {
           cls: 'cybersec-cluster-token',
-          text: `+${relatedCount} kaynak`
+          text: `+${relatedCount} sources`
         });
       }
     }
@@ -2723,14 +2760,14 @@ class CyberSecPulseView extends ItemView {
     const footer = this.rotatorCard.createEl('div', { cls: 'cybersec-rotator-footer' });
 
     const leftActions = footer.createEl('div', { cls: 'cybersec-action-links' });
-    const readBtn = leftActions.createEl('button', { cls: 'cybersec-hn-action-btn is-primary', text: 'Oku' });
+    const readBtn = leftActions.createEl('button', { cls: 'cybersec-hn-action-btn is-primary', text: 'Read' });
     readBtn.onclick = () => {
       new ArticleReaderModal(this.app, this.plugin, article).open();
     };
 
     const readToggleBtn = leftActions.createEl('button', {
       cls: `cybersec-hn-action-btn ${isRead ? 'is-muted' : ''}`,
-      text: isRead ? 'Okundu ✓' : 'Okundu'
+      text: isRead ? 'Read ✓' : 'Mark read'
     });
     readToggleBtn.onclick = async (e) => {
       e.stopPropagation();
@@ -2741,10 +2778,10 @@ class CyberSecPulseView extends ItemView {
 
     const bmBtn = rightActions.createEl('button', {
       cls: `cybersec-hn-action-btn cybersec-bm-btn ${isBookmarked ? 'is-bookmarked' : ''}`,
-      attr: { 'aria-label': isBookmarked ? 'Sonra Oku listesinden çıkar' : 'Sonra Oku listesine ekle' }
+      attr: { 'aria-label': isBookmarked ? 'Remove from Read Later' : 'Add to Read Later' }
     });
     setIcon(bmBtn, 'bookmark');
-    bmBtn.title = isBookmarked ? 'Sonra Oku listesinde (çıkarmak için tıkla)' : 'Sonra Oku listesine ekle (b)';
+    bmBtn.title = isBookmarked ? 'In Read Later (click to remove)' : 'Save to Read Later (b)';
     bmBtn.onclick = async (e) => {
       e.stopPropagation();
       await this.plugin.toggleBookmark(article);
@@ -2753,26 +2790,26 @@ class CyberSecPulseView extends ItemView {
     const saveBtn = rightActions.createEl('button', {
       cls: `cybersec-hn-action-btn ${isSaved ? 'is-saved' : ''}`
     });
-    const saveText = saveBtn.createSpan({ text: isSaved ? 'Kaydedildi' : 'Not Al' });
+    const saveText = saveBtn.createSpan({ text: isSaved ? 'Saved' : 'Clip' });
     saveBtn.onclick = async (e) => {
       e.stopPropagation();
       if (saveBtn.hasClass('is-saved')) {
         const safeTitle = article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-        const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler'}/${safeTitle}.md`);
+        const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
         const file = this.app.vault.getAbstractFileByPath(filePath);
         if (file) {
           this.app.workspace.getLeaf(false).openFile(file);
         }
         return;
       }
-      saveText.setText('Kaydediliyor...');
+      saveText.setText('Saving...');
       const res = await saveArticleAsNote(this.app, this.plugin, article);
       if (res && res.success) {
         saveBtn.addClass('is-saved');
-        saveText.setText('Kaydedildi');
+        saveText.setText('Saved');
         this.renderWireList();
       } else {
-        saveText.setText('Not Al');
+        saveText.setText('Clip');
       }
     };
 
@@ -2786,7 +2823,7 @@ class CyberSecPulseView extends ItemView {
 
     const extBtn = rightActions.createEl('button', {
       cls: 'cybersec-hn-action-btn',
-      text: 'Kaynak'
+      text: 'Source'
     });
     extBtn.onclick = () => window.open(article.link, '_blank');
   }
@@ -2796,11 +2833,11 @@ class CyberSecPulseView extends ItemView {
     this.updateWireHeaderTitle();
 
     const unreadCount = this.filteredArticles.filter(a => !this.plugin.isArticleRead(a)).length;
-    this.wireCountEl.setText(`${this.filteredArticles.length} kayıt · ${unreadCount} okunmadı`);
+    this.wireCountEl.setText(`${this.filteredArticles.length} items · ${unreadCount} new`);
 
     if (this.filteredArticles.length === 0) {
       const emptyEl = this.wireList.createEl('div', { cls: 'cybersec-wire-empty' });
-      emptyEl.setText(this.isLoading ? 'Akışlar yükleniyor...' : 'Kayıt bulunamadı.');
+      emptyEl.setText(this.isLoading ? 'Loading intelligence feeds...' : 'No items found.');
       return;
     }
 
@@ -2818,7 +2855,6 @@ class CyberSecPulseView extends ItemView {
         cls: `cybersec-wire-row ${index === this.currentIndex ? 'is-active' : ''} ${isCritical ? 'is-critical' : ''} ${isRead ? 'is-read' : ''}`
       });
 
-      // Left Column: Tabular Score + Unread Indicator Dot
       const leftCol = row.createEl('div', { cls: 'cybersec-row-left' });
       leftCol.createEl('span', {
         cls: `cybersec-row-score ${isCritical ? 'is-critical' : ''}`,
@@ -2828,7 +2864,6 @@ class CyberSecPulseView extends ItemView {
         leftCol.createEl('span', { cls: 'cybersec-unread-dot' });
       }
 
-      // Main Body
       const body = row.createEl('div', { cls: 'cybersec-wire-body' });
       body.createEl('div', { cls: 'cybersec-wire-title', text: article.title });
 
@@ -2859,7 +2894,7 @@ class CyberSecPulseView extends ItemView {
       if (Array.isArray(article.relatedSources) && article.relatedSources.length > 0) {
         meta.createEl('span', {
           cls: 'cybersec-cluster-token',
-          text: `+${article.relatedSources.length} kaynak`
+          text: `+${article.relatedSources.length} sources`
         });
       }
 
@@ -2868,7 +2903,7 @@ class CyberSecPulseView extends ItemView {
       const wireAction = row.createEl('div', { cls: 'cybersec-wire-action' });
       const wireBmBtn = wireAction.createEl('button', {
         cls: `cybersec-hn-mini-btn ${isBookmarked ? 'is-bookmarked' : ''}`,
-        attr: { 'aria-label': isBookmarked ? 'Sonra Oku listesinden çıkar' : 'Sonra Oku' }
+        attr: { 'aria-label': isBookmarked ? 'Remove from Read Later' : 'Read Later' }
       });
       setIcon(wireBmBtn, 'bookmark');
       wireBmBtn.onclick = async (e) => {
@@ -2878,7 +2913,7 @@ class CyberSecPulseView extends ItemView {
 
       const wireSaveBtn = wireAction.createEl('button', {
         cls: `cybersec-hn-mini-btn ${isSaved ? 'is-saved' : ''}`,
-        attr: { 'aria-label': isSaved ? 'Kayıtlı notu aç' : 'Not al' },
+        attr: { 'aria-label': isSaved ? 'Open saved note' : 'Clip note' },
         text: isSaved ? '✓' : '+'
       });
 
@@ -2886,7 +2921,7 @@ class CyberSecPulseView extends ItemView {
         e.stopPropagation();
         if (wireSaveBtn.hasClass('is-saved')) {
           const safeTitle = article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-          const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler'}/${safeTitle}.md`);
+          const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
           const file = this.app.vault.getAbstractFileByPath(filePath);
           if (file) {
             this.app.workspace.getLeaf(false).openFile(file);
@@ -3050,7 +3085,7 @@ class CyberSecPulseView extends ItemView {
     if (remoteCount === 0 && this.articles.length > 0) {
       this.isLoading = false;
       this.updateStatusBadge();
-      new Notice('CyberSec Pulse: Çevrimdışı mod — önbellekteki son akış gösteriliyor.');
+      new Notice('CyberSec Pulse: Offline mode — showing cached feed.');
       return;
     }
 
@@ -3094,7 +3129,7 @@ class CyberSecPulseView extends ItemView {
 
   async saveAllArticles(articlesToSave, isAuto = false) {
     if (!articlesToSave || articlesToSave.length === 0) {
-      if (!isAuto) new Notice('Kaydedilecek haber akışı bulunamadı.');
+      if (!isAuto) new Notice('No feed items available to clip.');
       return 0;
     }
 
@@ -3102,7 +3137,7 @@ class CyberSecPulseView extends ItemView {
     let savedCount = 0;
 
     if (!isAuto) {
-      new Notice(`${Math.min(articlesToSave.length, limit)} haber inceleniyor ve vault'a aktarılıyor...`);
+      new Notice(`Clipping up to ${Math.min(articlesToSave.length, limit)} items to vault...`);
     }
 
     const targetList = articlesToSave.slice(0, limit);
@@ -3118,9 +3153,9 @@ class CyberSecPulseView extends ItemView {
     }
 
     if (savedCount > 0) {
-      new Notice(`CyberSec Pulse: ${savedCount} yeni tehdit haberi not olarak kaydedildi (${this.plugin.settings.saveFolder})`);
+      new Notice(`CyberSec Pulse: Saved ${savedCount} new threat notes (${this.plugin.settings.saveFolder}).`);
     } else if (!isAuto) {
-      new Notice('Seçili haberlerin tamamı zaten vault\'ta mevcut.');
+      new Notice('All selected items are already saved in your vault.');
     }
     return savedCount;
   }
@@ -3272,7 +3307,7 @@ function isArticleSaved(app, plugin, article) {
     .replace(/\s+/g, ' ')
     .trim()
     .substring(0, 70);
-  const folderPath = normalizePath(plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler');
+  const folderPath = normalizePath(plugin.settings.saveFolder || 'CyberSec Pulse/Intel');
   const filePath = normalizePath(`${folderPath}/${safeTitle}.md`);
   return app.vault.getAbstractFileByPath(filePath) !== null;
 }
@@ -3301,17 +3336,17 @@ class ReadingProgressModal extends Modal {
     titleGroup.createEl('div', { cls: 'cybersec-progress-rank-desc', text: rank.current.desc });
 
     const levelMeta = head.createEl('div', { cls: 'cybersec-progress-level-meta' });
-    levelMeta.createEl('span', { cls: 'cybersec-progress-xp', text: `${rank.xp} puan` });
+    levelMeta.createEl('span', { cls: 'cybersec-progress-xp', text: `${rank.xp} pts` });
 
-    // Hoverable "Kademe X/8" Pill -> reveals all 8 Academic Reader Tiers on hover/focus
+    // Hoverable "Tier X/8" Pill -> reveals all 8 Academic Reader Tiers on hover/focus
     const rankHoverWrap = levelMeta.createEl('div', { cls: 'cybersec-rank-hover-wrap', attr: { tabindex: '0' } });
     const rankTrigger = rankHoverWrap.createEl('span', { cls: 'cybersec-rank-hover-trigger' });
-    rankTrigger.createSpan({ text: `Kademe ${rank.current.level}/${rank.totalRanks}` });
+    rankTrigger.createSpan({ text: `Tier ${rank.current.level}/${rank.totalRanks}` });
     const infoIcon = rankTrigger.createSpan({ cls: 'cybersec-rank-hover-icon' });
     setIcon(infoIcon, 'chevron-down');
 
     const rankPopover = rankHoverWrap.createEl('div', { cls: 'cybersec-rank-popover' });
-    rankPopover.createEl('div', { cls: 'cybersec-rank-popover-head', text: 'Akademik Okur Kademeleri' });
+    rankPopover.createEl('div', { cls: 'cybersec-rank-popover-head', text: 'Academic Reader Tiers' });
     const popoverList = rankPopover.createEl('div', { cls: 'cybersec-rank-ladder' });
     READER_RANKS.forEach(r => {
       const isReached = rank.xp >= r.minXp;
@@ -3334,10 +3369,10 @@ class ReadingProgressModal extends Modal {
 
     const barCaption = barWrap.createEl('div', { cls: 'cybersec-progress-bar-caption' });
     if (rank.next) {
-      barCaption.createSpan({ text: `Sonraki rütbe: ${rank.next.title} (${rank.next.minXp} puan)` });
-      barCaption.createSpan({ text: `${rank.xpToNext} puan kaldı` });
+      barCaption.createSpan({ text: `Next rank: ${rank.next.title} (${rank.next.minXp} pts)` });
+      barCaption.createSpan({ text: `${rank.xpToNext} pts left` });
     } else {
-      barCaption.createSpan({ text: 'En üst akademik okur kademesine ulaşıldı' });
+      barCaption.createSpan({ text: 'Maximum academic reader tier reached' });
       barCaption.createSpan({ text: '100%' });
     }
 
@@ -3352,27 +3387,27 @@ class ReadingProgressModal extends Modal {
     };
 
     const streakSub = streak.readToday
-      ? `Bugün ${streak.todayCount} kayıt okundu`
+      ? `${streak.todayCount} read today`
       : streak.atRisk
-        ? 'Bugün 1 okuma bekleniyor'
-        : 'Bugün ilk okumayla başlat';
+        ? '1 read needed today'
+        : 'Read 1 item to start';
 
-    addMetric('Aktif Seri', `${streak.currentStreak} gün`, streakSub, streak.readToday);
-    addMetric('En Uzun Seri', `${streak.bestStreak} gün`, 'Kişisel rekor');
+    addMetric('Active Streak', `${streak.currentStreak}d`, streakSub, streak.readToday);
+    addMetric('Best Streak', `${streak.bestStreak}d`, 'Personal record');
     addMetric(
-      'Seri Koruma',
+      'Streak Freeze',
       `${streak.freezeTokens}/${streak.maxFreezeTokens}`,
       streak.freezeTokens >= streak.maxFreezeTokens
-        ? 'Kapasite dolu (1 gün kaçırınca otomatik)'
-        : `${streak.nextFreezeIn} gün sonra +1 hak`
+        ? 'Full (auto-applies on 1 missed day)'
+        : `+1 token in ${streak.nextFreezeIn}d`
     );
 
-    // 4. Last 28 Days Activity Strip (GitHub / Anki style)
+    // 4. Last 28 Days Activity Strip
     const activitySection = contentEl.createEl('div', { cls: 'cybersec-progress-section' });
     const actHead = activitySection.createEl('div', { cls: 'cybersec-progress-section-head' });
-    actHead.createSpan({ text: 'Son 28 Gün Okuma Ritmi' });
+    actHead.createSpan({ text: '28-Day Reading Rhythm' });
     const activeDaysCount = streak.days28.filter(d => d.count > 0).length;
-    actHead.createSpan({ cls: 'cybersec-progress-muted', text: `${activeDaysCount}/28 aktif gün` });
+    actHead.createSpan({ cls: 'cybersec-progress-muted', text: `${activeDaysCount}/28 active days` });
 
     const strip = activitySection.createEl('div', { cls: 'cybersec-activity-strip' });
     streak.days28.forEach(d => {
@@ -3380,17 +3415,17 @@ class ReadingProgressModal extends Modal {
         cls: `cybersec-activity-cell lvl-${d.level} ${d.isFrozen ? 'is-frozen' : ''} ${d.isToday ? 'is-today' : ''}`
       });
       cell.title = d.isFrozen
-        ? `${d.date} — Seri Koruma kullanıldı`
-        : `${d.date} — ${d.count} kayıt okundu`;
+        ? `${d.date} — Streak Freeze applied`
+        : `${d.date} — ${d.count} items read`;
     });
 
-    // 5. Interactive 6-Axis Spider / Radar Chart (Okuma Profili Radarı)
+    // 5. Interactive 6-Axis Spider / Radar Chart
     const spiderSection = contentEl.createEl('div', { cls: 'cybersec-progress-section' });
     const spiderHead = spiderSection.createEl('div', { cls: 'cybersec-progress-section-head' });
-    spiderHead.createSpan({ text: 'Okuma Profili Radarı' });
+    spiderHead.createSpan({ text: 'Reading Profile Radar' });
     const spiderReadout = spiderHead.createEl('span', {
       cls: 'cybersec-spider-readout',
-      text: 'Detay için eksenlerin üzerine gel'
+      text: 'Hover any axis for details'
     });
 
     const normScore = (val, target) => {
@@ -3399,12 +3434,12 @@ class ReadingProgressModal extends Modal {
     };
 
     const axes = [
-      { key: 'papers', label: 'Makale', raw: stats.totalPapersRead, target: 12, unit: 'akademik makale' },
-      { key: 'threats', label: 'Tehdit', raw: stats.totalArticlesRead, target: 35, unit: 'rapor / haber' },
-      { key: 'notes', label: 'Notlama', raw: stats.totalNotesSaved, target: 15, unit: 'Vault notu' },
-      { key: 'highlights', label: 'Alıntı', raw: stats.totalHighlights || 0, target: 20, unit: 'alıntı' },
-      { key: 'streak', label: 'Seri', raw: streak.bestStreak, target: 21, unit: 'gün en uzun seri' },
-      { key: 'rhythm', label: 'Ritim', raw: activeDaysCount, target: 20, unit: 'aktif gün (28g)' }
+      { key: 'papers', label: 'Papers', raw: stats.totalPapersRead, target: 12, unit: 'research papers' },
+      { key: 'threats', label: 'Threats', raw: stats.totalArticlesRead, target: 35, unit: 'advisories' },
+      { key: 'notes', label: 'Notes', raw: stats.totalNotesSaved, target: 15, unit: 'vault notes' },
+      { key: 'highlights', label: 'Highlights', raw: stats.totalHighlights || 0, target: 20, unit: 'highlights' },
+      { key: 'streak', label: 'Streak', raw: streak.bestStreak, target: 21, unit: 'best streak days' },
+      { key: 'rhythm', label: 'Rhythm', raw: activeDaysCount, target: 20, unit: 'active days (28d)' }
     ].map(ax => {
       const ratio = normScore(ax.raw, ax.target);
       return Object.assign({}, ax, {
@@ -3479,10 +3514,10 @@ class ReadingProgressModal extends Modal {
       labelEls.forEach((el, i) => el.classList.toggle('is-hover', i === idx));
       if (idx >= 0 && axes[idx]) {
         const ax = axes[idx];
-        spiderReadout.setText(`${ax.label}: ${ax.raw} ${ax.unit} (%${ax.pct})`);
+        spiderReadout.setText(`${ax.label}: ${ax.raw} ${ax.unit} (${ax.pct}%)`);
         spiderReadout.addClass('is-active');
       } else {
-        spiderReadout.setText('Detay için eksenlerin üzerine gel');
+        spiderReadout.setText('Hover any axis for details');
         spiderReadout.removeClass('is-active');
       }
     };
@@ -3491,7 +3526,6 @@ class ReadingProgressModal extends Modal {
       const pt = dataPoints[i];
       const lblPt = pointAt(i, maxR + 18);
 
-      // Axis label
       const textEl = document.createElementNS(svgNS, 'text');
       textEl.setAttribute('x', lblPt.x.toFixed(1));
       textEl.setAttribute('y', (lblPt.y + 3.5).toFixed(1));
@@ -3503,7 +3537,6 @@ class ReadingProgressModal extends Modal {
       svg.appendChild(textEl);
       labelEls.push(textEl);
 
-      // Visible vertex dot
       const dot = document.createElementNS(svgNS, 'circle');
       dot.setAttribute('cx', pt.x.toFixed(1));
       dot.setAttribute('cy', pt.y.toFixed(1));
@@ -3512,7 +3545,6 @@ class ReadingProgressModal extends Modal {
       svg.appendChild(dot);
       dotEls.push(dot);
 
-      // Generous invisible hover hit target
       const hit = document.createElementNS(svgNS, 'circle');
       hit.setAttribute('cx', pt.x.toFixed(1));
       hit.setAttribute('cy', pt.y.toFixed(1));
@@ -3523,7 +3555,6 @@ class ReadingProgressModal extends Modal {
       hit.addEventListener('mouseleave', () => setActiveAxis(-1));
       svg.appendChild(hit);
 
-      // Legend item
       const lRow = legend.createEl('div', { cls: 'cybersec-spider-legend-row' });
       lRow.createSpan({ cls: 'cybersec-spider-legend-name', text: ax.label });
       lRow.createSpan({ cls: 'cybersec-spider-legend-val', text: `${ax.raw}/${ax.target}` });
@@ -3538,11 +3569,11 @@ class ReadingProgressModal extends Modal {
     const footerRow = contentEl.createEl('div', { cls: 'cybersec-progress-footer' });
     footerRow.createEl('div', {
       cls: 'cybersec-scoring-hint',
-      text: `Puan: Rapor +${XP_RULES.newsRead} · Makale +${XP_RULES.paperRead} · Not +${XP_RULES.noteSaved} · Alıntı +${XP_RULES.highlightSaved} · Seri +5..20`
+      text: `Points: Advisory +${XP_RULES.newsRead} · Paper +${XP_RULES.paperRead} · Note +${XP_RULES.noteSaved} · Highlight +${XP_RULES.highlightSaved} · Streak +5..20`
     });
     const weeklyBtn = footerRow.createEl('button', {
       cls: 'cybersec-hn-reader-btn-secondary',
-      text: 'Haftalık Özet'
+      text: 'Weekly Digest'
     });
     weeklyBtn.onclick = async () => {
       await this.plugin.exportWeeklyDigest();
@@ -3624,7 +3655,7 @@ class ArticleReaderModal extends Modal {
             text: cve,
             attr: { href: `https://nvd.nist.gov/vuln/detail/${cve}`, target: '_blank' }
           });
-          cveLink.title = 'NVD detayını aç';
+          cveLink.title = 'Open NVD details';
 
           // PoC & Exploit Pivot Links
           const pivots = leftGroup.createEl('div', { cls: 'cybersec-pivot-links' });
@@ -3643,14 +3674,14 @@ class ArticleReaderModal extends Modal {
           if (rec) {
             metrics.createEl('span', { text: `EPSS ${rec.epss}%` });
             metrics.createEl('span', { cls: 'cybersec-meta-sep', text: '·' });
-            metrics.createEl('span', { cls: 'cybersec-epss-pct', text: `Yüzdelik %${rec.percentile}` });
+            metrics.createEl('span', { cls: 'cybersec-epss-pct', text: `Percentile ${rec.percentile}%` });
             const track = metrics.createEl('span', { cls: 'cybersec-epss-track cybersec-epss-track-lg' });
             const fill = track.createEl('span', { cls: 'cybersec-epss-fill' });
             fill.style.width = `${Math.min(100, Math.max(4, rec.epss))}%`;
           } else if (rec === null) {
-            metrics.createEl('span', { cls: 'cybersec-epss-pct', text: 'EPSS kaydı yok' });
+            metrics.createEl('span', { cls: 'cybersec-epss-pct', text: 'No EPSS record' });
           } else {
-            metrics.createEl('span', { cls: 'cybersec-epss-pct', text: 'EPSS sorgulanıyor...' });
+            metrics.createEl('span', { cls: 'cybersec-epss-pct', text: 'Fetching EPSS...' });
           }
         });
       };
@@ -3684,7 +3715,7 @@ class ArticleReaderModal extends Modal {
     // Clustered Related Sources (when multiple feeds cover the same CVE)
     if (Array.isArray(this.article.relatedSources) && this.article.relatedSources.length > 0) {
       const relWrap = contentEl.createEl('div', { cls: 'cybersec-reader-related' });
-      relWrap.createEl('span', { cls: 'cybersec-mitre-label', text: 'Diğer kaynaklar:' });
+      relWrap.createEl('span', { cls: 'cybersec-mitre-label', text: 'Also covered by:' });
       this.article.relatedSources.forEach(rel => {
         relWrap.createEl('a', {
           cls: 'cybersec-pivot-link',
@@ -3694,7 +3725,7 @@ class ArticleReaderModal extends Modal {
       });
     }
 
-    // Actions toolbar (Clean, zero emoji)
+    // Actions toolbar
     const actions = contentEl.createEl('div', { cls: 'cybersec-reader-actions' });
 
     const isSaved = isArticleSaved(this.app, this.plugin, this.article);
@@ -3702,34 +3733,34 @@ class ArticleReaderModal extends Modal {
     const saveBtn = actions.createEl('button', {
       cls: `cybersec-hn-reader-btn ${isSaved ? 'is-saved' : ''}`
     });
-    const saveBtnText = saveBtn.createSpan({ text: isSaved ? 'Vault\'ta Kayıtlı' : 'Vault\'a Not Al' });
+    const saveBtnText = saveBtn.createSpan({ text: isSaved ? 'Saved in Vault' : 'Clip to Vault' });
 
     const readToggleBtn = actions.createEl('button', {
       cls: 'cybersec-hn-reader-btn-secondary',
-      text: 'Okundu ✓'
+      text: 'Read ✓'
     });
     readToggleBtn.onclick = async () => {
       const currentlyRead = this.plugin.isArticleRead(this.article);
       await this.plugin.markArticleRead(this.article, !currentlyRead);
-      readToggleBtn.setText(!currentlyRead ? 'Okundu ✓' : 'Okundu İşaretle');
+      readToggleBtn.setText(!currentlyRead ? 'Read ✓' : 'Mark read');
     };
 
     const isBmInit = this.plugin.isArticleBookmarked(this.article);
     const bmBtn = actions.createEl('button', {
       cls: `cybersec-hn-reader-btn-secondary ${isBmInit ? 'is-bookmarked' : ''}`,
-      text: isBmInit ? 'Sonra Oku ✓' : 'Sonra Oku'
+      text: isBmInit ? 'Read Later ✓' : 'Read Later'
     });
     bmBtn.onclick = async () => {
       const added = await this.plugin.toggleBookmark(this.article);
       bmBtn.toggleClass('is-bookmarked', added);
-      bmBtn.setText(added ? 'Sonra Oku ✓' : 'Sonra Oku');
+      bmBtn.setText(added ? 'Read Later ✓' : 'Read Later');
     };
 
     let openBtn = null;
     const addOpenBtn = (file) => {
       if (openBtn) return;
       openBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary' });
-      openBtn.createSpan({ text: 'Notu Aç' });
+      openBtn.createSpan({ text: 'Open Note' });
       openBtn.onclick = () => {
         if (file) {
           this.app.workspace.getLeaf(false).openFile(file);
@@ -3740,7 +3771,7 @@ class ArticleReaderModal extends Modal {
 
     if (isSaved) {
       const safeTitle = this.article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-      const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler'}/${safeTitle}.md`);
+      const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
       const file = this.app.vault.getAbstractFileByPath(filePath);
       if (file) addOpenBtn(file);
     }
@@ -3748,7 +3779,7 @@ class ArticleReaderModal extends Modal {
     saveBtn.onclick = async () => {
       if (saveBtn.hasClass('is-saved')) {
         const safeTitle = this.article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-        const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler'}/${safeTitle}.md`);
+        const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
         const file = this.app.vault.getAbstractFileByPath(filePath);
         if (file) {
           this.app.workspace.getLeaf(false).openFile(file);
@@ -3757,20 +3788,20 @@ class ArticleReaderModal extends Modal {
         return;
       }
 
-      saveBtnText.setText('Kaydediliyor...');
+      saveBtnText.setText('Saving...');
       const res = await saveArticleAsNote(this.app, this.plugin, this.article, false, this.extractedArticleText || '');
       if (res && res.success) {
         saveBtn.addClass('is-saved');
-        saveBtnText.setText('Vault\'ta Kayıtlı');
+        saveBtnText.setText('Saved in Vault');
         if (res.file) addOpenBtn(res.file);
         this.plugin.refreshOpenViews();
       } else {
-        saveBtnText.setText('Vault\'a Not Al');
+        saveBtnText.setText('Clip to Vault');
       }
     };
 
     if (this.article.pdfLink) {
-      const pdfBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'PDF Aç' });
+      const pdfBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'Open PDF' });
       pdfBtn.onclick = () => window.open(this.article.pdfLink, '_blank');
     }
 
@@ -3779,7 +3810,7 @@ class ArticleReaderModal extends Modal {
       htmlBtn.onclick = () => window.open(this.article.htmlLink, '_blank');
     }
 
-    const extBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'Kaynağı Aç' });
+    const extBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'Open Source' });
     extBtn.onclick = () => window.open(this.article.link, '_blank');
 
     // Modal-scoped conflict-free shortcuts (s: save/open, m: toggle read, v: external source)
@@ -3805,9 +3836,9 @@ class ArticleReaderModal extends Modal {
       });
     }
 
-    // Clean Analysis Note (Left hairline rule, no nested card box)
+    // Clean Analysis Note
     const guidanceBox = contentEl.createEl('div', { cls: 'cybersec-student-guidance' });
-    guidanceBox.createEl('div', { cls: 'cybersec-guidance-head', text: `Analiz Notu · ${rank.tierLabel} (${rank.score.toFixed(1)}/10)` });
+    guidanceBox.createEl('div', { cls: 'cybersec-guidance-head', text: `Analysis Note · ${rank.tierLabel} (${rank.score.toFixed(1)}/10)` });
     guidanceBox.createEl('div', { cls: 'cybersec-guidance-body', text: `${rank.reason} — ${getStudentRecommendation(rank)}` });
 
     // Inline Highlight-to-Note bar (appears when user selects text inside the reader)
@@ -3815,7 +3846,7 @@ class ArticleReaderModal extends Modal {
     const highlightPreview = highlightBar.createEl('span', { cls: 'cybersec-highlight-preview' });
     const highlightSaveBtn = highlightBar.createEl('button', {
       cls: 'cybersec-highlight-save-btn',
-      text: 'Alıntıyı Nota Ekle (+5p)',
+      text: 'Save Highlight (+5p)',
       attr: { type: 'button' }
     });
 
@@ -3823,17 +3854,17 @@ class ArticleReaderModal extends Modal {
     const captureHighlight = async () => {
       const sel = pendingSelectionText || (window.getSelection ? window.getSelection().toString().trim() : '');
       if (!sel || sel.length < 6) return;
-      highlightSaveBtn.setText('Ekleniyor...');
+      highlightSaveBtn.setText('Saving...');
       const res = await this.plugin.appendHighlightToNote(this.article, sel, this.extractedArticleText || '');
       if (res && res.success) {
         saveBtn.addClass('is-saved');
-        saveBtnText.setText('Vault\'ta Kayıtlı');
+        saveBtnText.setText('Saved in Vault');
         if (res.file) addOpenBtn(res.file);
         pendingSelectionText = '';
         highlightBar.removeClass('is-visible');
         window.getSelection?.()?.removeAllRanges?.();
       }
-      highlightSaveBtn.setText('Alıntıyı Nota Ekle (+5p)');
+      highlightSaveBtn.setText('Save Highlight (+5p)');
     };
     highlightSaveBtn.onmousedown = (e) => {
       // Keep selection intact before click fires
@@ -3894,7 +3925,7 @@ class ArticleReaderModal extends Modal {
 
       iocContainer.empty();
       iocContainer.addClass('is-visible');
-      iocContainer.createEl('div', { cls: 'cybersec-ioc-header', text: `Tespit Edilen Göstergeler (IOC · ${total})` });
+      iocContainer.createEl('div', { cls: 'cybersec-ioc-header', text: `Detected Indicators (IOC · ${total})` });
       const list = iocContainer.createEl('div', { cls: 'cybersec-ioc-list' });
 
       const addRow = (type, rawVal) => {
@@ -3904,11 +3935,11 @@ class ArticleReaderModal extends Modal {
         row.createEl('code', { cls: 'cybersec-ioc-val', text: defanged });
 
         const pivots = row.createEl('div', { cls: 'cybersec-pivot-links' });
-        const copyBtn = pivots.createEl('button', { cls: 'cybersec-pivot-btn', text: 'Kopyala' });
+        const copyBtn = pivots.createEl('button', { cls: 'cybersec-pivot-btn', text: 'Copy' });
         copyBtn.onclick = () => {
           navigator.clipboard?.writeText(defanged);
-          copyBtn.setText('Kopyalandı');
-          setTimeout(() => copyBtn.setText('Kopyala'), 1200);
+          copyBtn.setText('Copied');
+          setTimeout(() => copyBtn.setText('Copy'), 1200);
         };
 
         const vtUrl = type === 'IP'
@@ -3938,37 +3969,42 @@ class ArticleReaderModal extends Modal {
     };
 
     if (this.article.isPaper) {
-      const absText = this.article.abstract || this.article.description || 'Özet bulunmuyor.';
+      const absText = this.article.abstract || this.article.description || 'No abstract available.';
       this.extractedArticleText = [
-        this.article.authors ? `**Yazarlar:** ${this.article.authors}` : '',
+        this.article.authors ? `**Authors:** ${this.article.authors}` : '',
         this.article.arxivId ? `**arXiv ID:** \`${this.article.arxivId}\`` : '',
-        this.article.pdfLink ? `**PDF:** [Direkt PDF Aç](${this.article.pdfLink})` : '',
+        this.article.pdfLink ? `**PDF:** [Open Direct PDF](${this.article.pdfLink})` : '',
         '',
-        '### Özet (Abstract)',
+        '### Abstract',
         absText
       ].filter(Boolean).join('\n');
 
       bodyEl.empty();
       if (this.article.authors) {
-        bodyEl.createEl('p').innerHTML = `<b>Yazarlar:</b> ${this.article.authors}`;
+        const pAuthors = bodyEl.createEl('p');
+        pAuthors.createEl('strong', { text: 'Authors: ' });
+        pAuthors.appendText(this.article.authors);
       }
       if (this.article.arxivId) {
-        bodyEl.createEl('p').innerHTML = `<b>arXiv ID:</b> <code>${this.article.arxivId}</code>`;
+        const pId = bodyEl.createEl('p');
+        pId.createEl('strong', { text: 'arXiv ID: ' });
+        pId.createEl('code', { text: this.article.arxivId });
       }
-      bodyEl.createEl('h3', { text: 'Akademik Özet (Abstract)' });
+      bodyEl.createEl('h3', { text: 'Abstract' });
       bodyEl.createEl('p', { text: absText });
-      bodyEl.createEl('h3', { text: 'Okuma ve Analiz Çerçevesi' });
+      bodyEl.createEl('h3', { text: 'Reading & Analysis Checklist' });
       const ul = bodyEl.createEl('ul');
       [
-        'Problem & Tehdit Modeli: Bu çalışma hangi güvenlik açığını veya otomasyon darboğazını çözüyor?',
-        'Mimari & Yöntem: Hangi model/ajan/graf (PTG, RAG, FSM vb.) yaklaşımı kullanılmış?',
-        'Deney & Benchmark: Hangi zafiyet sınıflarında (SQLi, XSS, Path Traversal, CVE) test edilmiş?',
-        'Kısıtlar & Proje Fikri: Kendi mini labımda veya GitHub projemde bunun neresini uygulayabilirim?'
+        'Problem & Threat Model: What security gap or automation bottleneck does this paper solve?',
+        'Architecture & Method: Which model, agent graph, or statistical framework is used?',
+        'Evaluation & Datasets: Which vulnerability classes or benchmarks were tested?',
+        'Limitations & Takeaways: What can be reproduced in a local lab or research project?'
       ].forEach(item => ul.createEl('li', { text: item }));
       return;
     }
 
-    bodyEl.innerHTML = `<i>makale içeriği yükleniyor...</i>`;
+    bodyEl.empty();
+    bodyEl.createEl('em', { text: 'Loading article content...' });
 
     try {
       const res = await requestUrl({ url: this.article.link });
@@ -3981,7 +4017,8 @@ class ArticleReaderModal extends Modal {
 
       bodyEl.empty();
       if (articleNode) {
-        bodyEl.innerHTML = articleNode.innerHTML;
+        const safeFrag = sanitizeHTMLToDom(articleNode.outerHTML || '');
+        bodyEl.appendChild(safeFrag);
         const elements = Array.from(articleNode.querySelectorAll('p, h2, h3, blockquote, pre, code'));
         const extracted = [];
         for (const el of elements) {
@@ -3998,18 +4035,22 @@ class ArticleReaderModal extends Modal {
         }
         renderIOCs(this.extractedArticleText || articleNode.textContent || '');
       } else {
-        bodyEl.innerHTML = `<p>${this.article.description || 'detaylı metin bulunamadı.'}</p>`;
+        bodyEl.createEl('p', { text: this.article.description || 'Full article text unavailable.' });
         renderIOCs(this.article.description || '');
       }
     } catch (err) {
       bodyEl.empty();
-      bodyEl.innerHTML = `
-        <p><b>Host tarafından doğrudan okuma engellendi (CORS / Cloudflare):</b></p>
-        <p><a href="${this.article.link}" target="_blank">Orijinal tarayıcı sekmesinde aç ↗</a></p>
-        <hr style="margin: 14px 0; border: none; border-top: 1px solid var(--background-modifier-border);">
-        <p><b>Özet:</b></p>
-        <p>${this.article.description}</p>
-      `;
+      const pWarn = bodyEl.createEl('p');
+      pWarn.createEl('strong', { text: 'Direct reading blocked by host (CORS / Cloudflare):' });
+      const pLink = bodyEl.createEl('p');
+      pLink.createEl('a', {
+        text: 'Open original article in browser',
+        attr: { href: this.article.link, target: '_blank' }
+      });
+      bodyEl.createEl('hr');
+      const pSumHead = bodyEl.createEl('p');
+      pSumHead.createEl('strong', { text: 'Summary:' });
+      bodyEl.createEl('p', { text: this.article.description || 'No summary available.' });
       renderIOCs(this.article.description || '');
     }
   }
@@ -4030,17 +4071,14 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       .trim()
       .substring(0, 70);
 
-    const folderPath = normalizePath(plugin.settings.saveFolder || 'Areas/CyberSecurity/Haberler');
+    const folderPath = normalizePath(plugin.settings.saveFolder || 'CyberSec Pulse/Intel');
     const filePath = normalizePath(`${folderPath}/${safeTitle}.md`);
 
-    const folderExists = app.vault.getAbstractFileByPath(folderPath);
-    if (!folderExists) {
-      await app.vault.createFolder(folderPath);
-    }
+    await ensureFolderExists(app, folderPath);
 
     const fileExists = app.vault.getAbstractFileByPath(filePath);
     if (fileExists) {
-      if (!silent) new Notice(`⚠️ Bu haber zaten kayıtlı: ${safeTitle}`);
+      if (!silent) new Notice(`CyberSec Pulse: Already saved — ${safeTitle}`);
       return { success: true, alreadyExists: true, filePath, file: fileExists };
     }
 
@@ -4048,12 +4086,12 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
     let fullArticleText = cachedText || '';
     if (!fullArticleText && article.isPaper) {
       fullArticleText = [
-        article.authors ? `**✍️ Yazarlar:** ${article.authors}` : '',
-        article.arxivId ? `**🆔 arXiv ID:** \`${article.arxivId}\`` : '',
-        article.pdfLink ? `**📄 Direkt PDF:** [PDF İndir / Oku](${article.pdfLink})` : '',
-        article.htmlLink ? `**🌐 HTML Sürüm:** [arXiv HTML](${article.htmlLink})` : '',
+        article.authors ? `**Authors:** ${article.authors}` : '',
+        article.arxivId ? `**arXiv ID:** \`${article.arxivId}\`` : '',
+        article.pdfLink ? `**Direct PDF:** [Open PDF](${article.pdfLink})` : '',
+        article.htmlLink ? `**HTML Version:** [arXiv HTML](${article.htmlLink})` : '',
         '',
-        '### 📄 Akademik Özet (Abstract)',
+        '### Abstract',
         article.abstract || article.description || ''
       ].filter(Boolean).join('\n');
     } else if (!fullArticleText && plugin.settings.fetchFullContent && article.link && article.link.startsWith('http')) {
@@ -4129,7 +4167,7 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       '---'
     ].filter(x => x !== null).join('\n');
 
-    const cleanDesc = article.description ? article.description.replace(/"/g, '') : 'Detaylı özet bulunmuyor.';
+    const cleanDesc = article.description ? article.description.replace(/"/g, '') : 'No summary available.';
 
     const noteBody = [
       frontmatter,
@@ -4138,46 +4176,46 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       '',
       `# ${article.title}`,
       '',
-      `> [!IMPORTANT] Öncelik Puanı: **${rank.score} / 10** (${rank.tierLabel})`,
-      `> - **Öncelik Sebebi:** ${rank.reason}`,
-      `> - **Öğrenci Tavsiyesi:** ${getStudentRecommendation(rank)}`,
+      `> [!IMPORTANT] Priority Score: **${rank.score} / 10** (${rank.tierLabel})`,
+      `> - **Priority Signal:** ${rank.reason}`,
+      `> - **Study Guidance:** ${getStudentRecommendation(rank)}`,
       '',
-      `> [!INFO] ${article.isPaper ? 'Akademik Makale Detayları' : 'Tehdit İstihbarat Detayları'}`,
-      `> - **Kaynak / Portal:** [${article.source}${domain ? ` (${domain})` : ''}](${article.link})`,
-      article.pdfLink ? `> - **Direkt PDF:** [PDF Aç](${article.pdfLink})` : '',
-      article.authors ? `> - **Yazarlar:** ${article.authors}` : '',
-      `> - **Tarih:** ${dateStr}`,
-      article.cves.length > 0 ? `> - **Tespit Edilen CVE:** ${article.cves.map(c => `\`${c}\``).join(', ')}` : '',
-      maxEpss ? `> - **EPSS İstismar Olasılığı (${maxEpss.cve}):** %${maxEpss.epss} (Yüzdelik: %${maxEpss.percentile})` : '',
+      `> [!INFO] ${article.isPaper ? 'Academic Paper Details' : 'Threat Intelligence Details'}`,
+      `> - **Source:** [${article.source}${domain ? ` (${domain})` : ''}](${article.link})`,
+      article.pdfLink ? `> - **Direct PDF:** [Open PDF](${article.pdfLink})` : '',
+      article.authors ? `> - **Authors:** ${article.authors}` : '',
+      `> - **Date:** ${dateStr}`,
+      article.cves.length > 0 ? `> - **CVEs:** ${article.cves.map(c => `\`${c}\``).join(', ')}` : '',
+      maxEpss ? `> - **EPSS Probability (${maxEpss.cve}):** ${maxEpss.epss}% (Percentile: ${maxEpss.percentile}%)` : '',
       mitreList.length > 0 ? `> - **MITRE ATT&CK:** ${mitreList.map(m => `\`${m.id}\` (${m.name})`).join(', ')}` : '',
-      watchMatches.length > 0 ? `> - **Takip Listesi Eşleşmeleri:** ${watchMatches.join(', ')}` : '',
+      watchMatches.length > 0 ? `> - **Watchlist Matches:** ${watchMatches.join(', ')}` : '',
       '',
-      '## Hızlı Özet',
-      article.description || 'Detaylı özet bulunmuyor.',
-      ...(iocLines.length > 0 ? ['', '## Tespit Edilen Göstergeler (IOC - Defanged)', ...iocLines] : []),
-      '',
-      '---',
-      '',
-      '## Detaylar ve Teknik İnceleme',
-      fullArticleText || article.description || 'Haberin tam metni orijinal kaynak üzerinden incelenebilir.',
+      '## Quick Summary',
+      article.description || 'No summary available.',
+      ...(iocLines.length > 0 ? ['', '## Detected Indicators (IOC - Defanged)', ...iocLines] : []),
       '',
       '---',
       '',
-      '## Pentest & SOC İnceleme Kontrol Listesi',
-      '- [ ] Bu zafiyet bir öğrenci labında (PortSwigger Web Security Academy / Metasploitable / TryHackMe) simüle edilebilir mi?',
-      '- [ ] Zafiyetin sömürülme vektörü nedir? (Ağ paketi, kimlik doğrulanmamış HTTP isteği, yerel komut satırı vb.)',
-      '- [ ] Aktif istismar (PoC / Metasploit modülü) mevcut mu?',
-      '- [ ] Savunma tarafı: Yama (patch) yoksa geçici hafifletme (Snort / WAF / YARA) nasıl yazılır?',
+      '## Technical Details',
+      fullArticleText || article.description || 'Open the original source link for the full technical writeup.',
       '',
       '---',
       '',
-      '## Anki Kartı',
+      '## Lab & Detection Checklist',
+      '- [ ] Can this vulnerability be reproduced in a controlled lab environment?',
+      '- [ ] What is the primary attack vector (network packet, unauthenticated HTTP, local CLI)?',
+      '- [ ] Is there a public PoC or Nuclei template available?',
+      '- [ ] What temporary mitigation or detection rule (WAF / Snort / YARA / Sigma) applies?',
+      '',
+      '---',
+      '',
+      '## Anki Flashcard',
       '',
       'START',
-      'Temel',
+      'Basic',
       'TARGET DECK: cybersec',
-      `Ön: [Tehdit İstihbaratı / Puan: ${rank.score}/10] ${article.title.replace(/"/g, '')} zafiyetinin/olayının temel sömürü mekanizması ve önemi nedir?`,
-      `Geri: **Öncelik Puanı:** ${rank.score}/10 (${rank.tierLabel})<br>• **Analiz:** ${rank.reason}<br>• **Özet:** ${cleanDesc}<br>• **Kaynak:** ${article.source}${article.cves.length > 0 ? `<br>• **İlgili CVE:** ${article.cves.join(', ')}` : ''}${maxEpss ? `<br>• **EPSS:** %${maxEpss.epss}` : ''}`,
+      `Front: [Threat Intel / Score: ${rank.score}/10] What is the core exploit vector and impact of ${article.title.replace(/"/g, '')}?`,
+      `Back: **Priority:** ${rank.score}/10 (${rank.tierLabel})<br>• **Signal:** ${rank.reason}<br>• **Summary:** ${cleanDesc}<br>• **Source:** ${article.source}${article.cves.length > 0 ? `<br>• **CVE:** ${article.cves.join(', ')}` : ''}${maxEpss ? `<br>• **EPSS:** ${maxEpss.epss}%` : ''}`,
       `Tags: from_obsidian, cybersec, threat_intel, ${article.sourceId}, rank_${Math.floor(rank.score)}`,
       'END'
     ].filter(x => x !== undefined).join('\n');
@@ -4187,25 +4225,30 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       await plugin.recordNoteSaved(article);
     }
     if (!silent) {
-      new Notice(`CyberSec Pulse: Not kaydedildi — ${safeTitle}`);
+      new Notice(`CyberSec Pulse: Saved note — ${safeTitle}`);
     }
     return { success: true, alreadyExists: false, filePath, file: createdFile };
   } catch (err) {
     console.error('[CyberSec Pulse] Save error:', err);
     if (!silent) {
-      new Notice(`Not kaydedilemedi: ${err.message}`);
+      new Notice(`Could not save note: ${err.message}`);
     }
     return { success: false, error: err.message };
   }
 }
 
-// Helpers
+// Helpers (Safe DOMParser extraction — zero innerHTML)
 function sanitizeSnippet(html, maxLen) {
   if (!html) return '';
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  const text = (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
-  return text.length > maxLen ? text.substring(0, maxLen) + '...' : text;
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(String(html), 'text/html');
+    const text = (doc.body?.textContent || '').replace(/\s+/g, ' ').trim();
+    return text.length > maxLen ? text.substring(0, maxLen) + '...' : text;
+  } catch (e) {
+    const fallback = String(html).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return fallback.length > maxLen ? fallback.substring(0, maxLen) + '...' : fallback;
+  }
 }
 
 function formatRelativeTime(dateInput) {
@@ -4242,36 +4285,34 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl('h2', { text: 'CyberSec Pulse Settings' });
-
     new Setting(containerEl)
-      .setName('Projeyi GitHub\'da Destekle')
-      .setDesc('CyberSec Pulse işine yarıyorsa GitHub reposuna yıldız bırakarak yeni özelliklerin gelişimine destek olabilirsin (github.com/Nasuhii/cybersec-pulse)')
+      .setName('Support on GitHub')
+      .setDesc('If CyberSec Pulse helps your security study or workflow, star the repository on GitHub (github.com/Nasuhii/cybersec-pulse).')
       .addButton(btn => btn
-        .setButtonText('GitHub\'da Yıldız Ver')
+        .setButtonText('Star on GitHub')
         .setCta()
         .onClick(() => {
           window.open('https://github.com/Nasuhii/cybersec-pulse', '_blank');
         }))
       .addButton(btn => btn
-        .setButtonText('Öneri / Hata Bildir')
+        .setButtonText('Report issue')
         .onClick(() => {
           window.open('https://github.com/Nasuhii/cybersec-pulse/issues', '_blank');
         }))
       .addButton(btn => btn
-        .setButtonText('GitHub Profili')
+        .setButtonText('GitHub profile')
         .onClick(() => {
           window.open('https://github.com/Nasuhii', '_blank');
         }));
 
-    containerEl.createEl('h3', { text: 'Görünüm ve Tema Renkleri (Obsidian Uyumlu)' });
+    new Setting(containerEl).setName('Appearance').setHeading();
 
     new Setting(containerEl)
-      .setName('Yüzey Teması (Surface Theme)')
-      .setDesc('Obsidian Temasıyla Uyumlu seçeneği aktif topluluk temanızın (Minimal, Catppuccin, Nord, Gruvbox vb.) arka plan ve metin renklerini doğrudan devralır')
+      .setName('Surface theme')
+      .setDesc('Native Obsidian mode seamlessly inherits your active community theme surface and text colors.')
       .addDropdown(drop => drop
-        .addOption('obsidian', 'Obsidian Temasıyla Uyumlu (Önerilen)')
-        .addOption('signal-wire', 'Signal Wire (Bağımsız Koyu / Açık)')
+        .addOption('obsidian', 'Native Obsidian (recommended)')
+        .addOption('signal-wire', 'Signal Wire (standalone dark/light)')
         .setValue(this.plugin.settings.themeMode || 'obsidian')
         .onChange(async (val) => {
           this.plugin.settings.themeMode = val;
@@ -4279,16 +4320,16 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Vurgu ve Sinyal Rengi (Accent Preset)')
-      .setDesc('Obsidian Ana Rengi (Otomatik) seçildiğinde Görünüm -> Vurgu Rengi ayarınız anlık olarak algılanır ve tema değişince otomatik güncellenir')
+      .setName('Accent color')
+      .setDesc('Automatically follows your Obsidian accent color in real time, or pick a custom override.')
       .addDropdown(drop => drop
-        .addOption('obsidian', 'Obsidian Ana Rengi (Otomatik — Önerilen)')
-        .addOption('vermilion', 'Signal Kırmızı')
-        .addOption('amber', 'Radar Kehribar')
-        .addOption('emerald', 'Zümrüt Yeşil')
-        .addOption('cobalt', 'Kobalt Mavi')
-        .addOption('slate', 'Monokrom (Sade)')
-        .addOption('custom', 'Özel Renk Seçici')
+        .addOption('obsidian', 'Obsidian accent (auto)')
+        .addOption('vermilion', 'Signal red')
+        .addOption('amber', 'Radar amber')
+        .addOption('emerald', 'Emerald green')
+        .addOption('cobalt', 'Cobalt blue')
+        .addOption('slate', 'Monochrome')
+        .addOption('custom', 'Custom colors')
         .setValue(this.plugin.settings.accentPreset || 'obsidian')
         .onChange(async (val) => {
           this.plugin.settings.accentPreset = val;
@@ -4296,8 +4337,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Özel Renkler (Sinyal · Takip · Tamamlandı)')
-      .setDesc('Yalnızca yukarıdan "Özel Renk Seçici" seçildiğinde kullanılır; varsayılan modda Obsidian temanızın renkleri otomatik uygulanır')
+      .setName('Custom colors')
+      .setDesc('Signal, watchlist, and completion colors (applied when custom colors preset is selected).')
       .addColorPicker(cp => cp
         .setValue(this.plugin.settings.customSignalColor || '#ef4444')
         .onChange(async (val) => {
@@ -4320,7 +4361,7 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }))
       .addButton(btn => btn
-        .setButtonText('Otomatiğe Sıfırla')
+        .setButtonText('Reset to auto')
         .onClick(async () => {
           this.plugin.settings.themeMode = 'obsidian';
           this.plugin.settings.accentPreset = 'obsidian';
@@ -4331,13 +4372,13 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
           this.display();
         }));
 
-    containerEl.createEl('h3', { text: 'Genel Ayarlar' });
+    new Setting(containerEl).setName('General').setHeading();
 
     new Setting(containerEl)
-      .setName('Save Folder')
-      .setDesc('Vault folder where threat notes are clipped')
+      .setName('Save folder')
+      .setDesc('Vault folder where clipped threat notes and papers are saved.')
       .addText(text => text
-        .setPlaceholder('Areas/CyberSecurity/Haberler')
+        .setPlaceholder('CyberSec Pulse/Intel')
         .setValue(this.plugin.settings.saveFolder)
         .onChange(async (value) => {
           this.plugin.settings.saveFolder = value.trim();
@@ -4345,22 +4386,22 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Varsayılan Sıralama (Default Sort)')
-      .setDesc('Akış ilk açıldığında haberlerin nasıl sıralanacağını belirler')
+      .setName('Default sort')
+      .setDesc('Choose how items are ordered when the feed loads.')
       .addDropdown(drop => drop
-        .addOption('rank', 'Öncelik Puanı (Önce En Kritikler)')
-        .addOption('date', 'En Yeni (Tarihe Göre)')
+        .addOption('rank', 'Priority score (critical first)')
+        .addOption('date', 'Newest first (date)')
         .setValue(this.plugin.settings.defaultSortBy || 'rank')
         .onChange(async (val) => {
           this.plugin.settings.defaultSortBy = val;
           await this.plugin.saveSettings();
         }));
 
-    containerEl.createEl('h3', { text: 'Okuma Takibi ve Günlük Not Otomasyonu' });
+    new Setting(containerEl).setName('Reading streak and daily notes').setHeading();
 
     new Setting(containerEl)
-      .setName('Günlük Not Görevini Otomatik İşaretle')
-      .setDesc('Bugün en az 1 tehdit raporu veya makale okunduğunda Daily_Notes/YYYY-MM-DD.md içindeki CyberSec Pulse maddesini otomatik [x] yapar')
+      .setName('Auto-check daily note task')
+      .setDesc('Automatically checks off a CyberSec Pulse checklist item in your daily note after your first read of the day.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.autoCheckDailyNote !== false)
         .onChange(async (val) => {
@@ -4369,46 +4410,46 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Günlük Not Klasörü')
-      .setDesc('Günlük not dosyalarının bulunduğu klasör (Varsayılan: Daily_Notes)')
+      .setName('Daily notes folder')
+      .setDesc('Folder containing YYYY-MM-DD.md daily notes.')
       .addText(text => text
-        .setPlaceholder('Daily_Notes')
-        .setValue(this.plugin.settings.dailyNotesFolder || 'Daily_Notes')
+        .setPlaceholder('Daily Notes')
+        .setValue(this.plugin.settings.dailyNotesFolder || 'Daily Notes')
         .onChange(async (val) => {
-          this.plugin.settings.dailyNotesFolder = val.trim() || 'Daily_Notes';
+          this.plugin.settings.dailyNotesFolder = val.trim() || 'Daily Notes';
           await this.plugin.saveSettings();
         }));
 
     const streakNow = this.plugin.getStreakInfo();
     const rankNow = this.plugin.getReaderRankInfo();
     new Setting(containerEl)
-      .setName('Okuma Serisi & Akademik Rütbe')
-      .setDesc(`Mevcut rütbe: ${rankNow.current.title} (${rankNow.xp} puan) · Aktif seri: ${streakNow.currentStreak} gün · En uzun seri: ${streakNow.bestStreak} gün`)
+      .setName('Reading streak and radar')
+      .setDesc(`Current rank: ${rankNow.current.title} (${rankNow.xp} pts) · Active streak: ${streakNow.currentStreak}d · Best: ${streakNow.bestStreak}d`)
       .addButton(btn => btn
-        .setButtonText('Detayları Aç')
+        .setButtonText('Open radar')
         .onClick(() => {
           new ReadingProgressModal(this.app, this.plugin).open();
         }));
 
     new Setting(containerEl)
-      .setName('Okundu Geçmişini Sıfırla')
-      .setDesc(`Şu an ${Array.isArray(this.plugin.settings.readIds) ? this.plugin.settings.readIds.length : 0} okunmuş kayıt tutuluyor`)
+      .setName('Clear read history')
+      .setDesc(`Currently tracking ${Array.isArray(this.plugin.settings.readIds) ? this.plugin.settings.readIds.length : 0} read items.`)
       .addButton(btn => btn
-        .setButtonText('Geçmişi Temizle')
+        .setButtonText('Clear history')
         .onClick(async () => {
           this.plugin.settings.readIds = [];
           this.plugin.settings.dailyReadLog = {};
           await this.plugin.saveSettings();
           this.plugin.refreshOpenViews();
-          new Notice('CyberSec Pulse: Okundu geçmişi temizlendi.');
+          new Notice('CyberSec Pulse: Read history cleared.');
           this.display();
         }));
 
-    containerEl.createEl('h3', { text: 'CTI Zenginleştirme (EPSS · MITRE ATT&CK · IOC · Kümeleme)' });
+    new Setting(containerEl).setName('Threat intelligence enrichment').setHeading();
 
     new Setting(containerEl)
-      .setName('Otomatik FIRST.org EPSS Skoru Çek')
-      .setDesc('Haberlerde tespit edilen CVE kodları için gerçek zamanlı 30 günlük istismar olasılığı (EPSS %) ve yüzdelik verisini gösterir')
+      .setName('Fetch FIRST.org EPSS scores')
+      .setDesc('Shows live 30-day exploitation probability and percentiles for detected CVEs.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableEpssEnrichment !== false)
         .onChange(async (val) => {
@@ -4417,8 +4458,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Otomatik MITRE ATT&CK Teknik Eşleme')
-      .setDesc('Haber ve makalelerden T1190, T1068, T1059 gibi ATT&CK tekniklerini otomatik çıkarır ve Vault notlarına #mitre etiketiyle bağlar')
+      .setName('Map MITRE ATT&CK techniques')
+      .setDesc('Automatically tags matching techniques (such as T1190, T1068, T1059) in the reader and clipped notes.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableMitreMapping !== false)
         .onChange(async (val) => {
@@ -4427,8 +4468,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Otomatik IOC Çıkarımı ve Defanging')
-      .setDesc('Okuyucuda açılan haberlerden IP, SHA256/MD5 hash ve defanged domainleri çıkarır; VirusTotal, Shodan ve AbuseIPDB hızlı bağlantıları sunar')
+      .setName('Extract and defang IOCs')
+      .setDesc('Extracts public IPs, file hashes, and defanged domains with quick VirusTotal, Shodan, and AbuseIPDB pivots.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableIocExtraction !== false)
         .onChange(async (val) => {
@@ -4437,8 +4478,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Aynı CVE Haberlerini Kümele (Tekilleştir)')
-      .setDesc('Birden fazla kaynak aynı CVE kodunu paylaştığında listede tek satırda toplar ve diğer kaynakları okuyucuda listeler')
+      .setName('Cluster duplicate CVEs')
+      .setDesc('Groups stories covering the same CVE across multiple feeds into one row.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.clusterByCVE !== false)
         .onChange(async (val) => {
@@ -4447,24 +4488,24 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Günlük & Haftalık Özet Bültenleri')
-      .setDesc('Bugünün kritik tehditlerini veya son 7 günün EPSS liderleri + okuma/seri performansını tek tıkla Markdown notuna aktarır')
+      .setName('Export briefings')
+      .setDesc('Generate a daily threat briefing or a 7-day weekly digest as a Markdown note.')
       .addButton(btn => btn
-        .setButtonText('Günlük Bülten')
+        .setButtonText('Daily briefing')
         .onClick(async () => {
           await this.plugin.exportDailyBriefing();
         }))
       .addButton(btn => btn
-        .setButtonText('Haftalık Özet')
+        .setButtonText('Weekly digest')
         .onClick(async () => {
           await this.plugin.exportWeeklyDigest();
         }));
 
-    containerEl.createEl('h3', { text: 'Kişisel Takip Listesi, Gürültü Filtresi ve Özel RSS' });
+    new Setting(containerEl).setName('Watchlist, mute filter, and custom RSS').setHeading();
 
     new Setting(containerEl)
-      .setName('Takip Anahtar Kelimeleri (Watchlist)')
-      .setDesc('Virgülle ayırarak yazın (Örn: Ivanti, Fortinet, LLM, SQLi, kernel, RCE). Eşleşen haberler öne çıkar ve Takip sekmesinde toplanır')
+      .setName('Watchlist keywords')
+      .setDesc('Comma-separated keywords (for example: Ivanti, Fortinet, LLM, SQLi, kernel). Matches are boosted and grouped in the Watch tab.')
       .addTextArea(area => {
         area
           .setPlaceholder('Ivanti, Fortinet, LLM, SQLi, RCE, kernel, Zero-Day')
@@ -4478,8 +4519,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName('Sessize Alınacak Kelimeler (Mute List)')
-      .setDesc('Akışta görmek istemediğiniz konuları virgülle ayırarak yazın (Örn: webinar, sponsored, crypto scam, funding)')
+      .setName('Mute keywords')
+      .setDesc('Comma-separated keywords to hide from the feed (for example: webinar, sponsored, funding).')
       .addText(text => text
         .setPlaceholder('webinar, sponsored, funding')
         .setValue(this.plugin.settings.muteKeywords || '')
@@ -4489,8 +4530,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Özel RSS / Atom Kaynakları')
-      .setDesc('Her satıra bir kaynak yazın: İsim | https://site.com/feed.xml (veya sadece URL). Kaydedip paneli yenilediğinizde Özel RSS sekmesi aktif olur')
+      .setName('Custom RSS and Atom feeds')
+      .setDesc('One feed per line: Name | https://example.com/feed.xml (or just a URL).')
       .addTextArea(area => {
         area
           .setPlaceholder('Project Zero | https://googleprojectzero.blogspot.com/feeds/posts/default\nKrebs on Security | https://krebsonsecurity.com/feed/')
@@ -4503,11 +4544,11 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         area.inputEl.style.width = '100%';
       });
 
-    containerEl.createEl('h3', { text: 'Otomatik Not Alma ve Arşivleme (Auto-Clipper)' });
+    new Setting(containerEl).setName('Auto-clipper and rotation').setHeading();
 
     new Setting(containerEl)
-      .setName('Otomatik Not Kaydet (Auto-Save to Vault)')
-      .setDesc('Haber akışı tarandığında yeni tehdit raporlarını otomatik olarak vault içerisine Markdown notu olarak kaydeder')
+      .setName('Auto-clip high-priority items')
+      .setDesc('Automatically saves qualifying items as Markdown notes when feeds refresh.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.autoSaveEnabled)
         .onChange(async (val) => {
@@ -4516,8 +4557,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Minimum Öğrenci Puan Şartı (Min Rank for Auto-Save)')
-      .setDesc('Yalnızca puanı bu eşiğin üzerinde olan yüksek öncelikli haberleri otomatik kaydet (Örn: 8.5 MUST-READ)')
+      .setName('Minimum rank for auto-clip')
+      .setDesc('Only auto-clip items scoring at or above this threshold.')
       .addSlider(slider => slider
         .setLimits(5.0, 9.5, 0.5)
         .setValue(this.plugin.settings.autoSaveMinRank || 8.5)
@@ -4528,8 +4569,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Haberin Tam Metnini Web\'den Çek (Fetch Full Web Content)')
-      .setDesc('Haber notu oluşturulurken orijinal web sayfasına bağlanıp makalenin tam metnini ve paragraflarını notun içine ekler')
+      .setName('Fetch full web content')
+      .setDesc('Extracts full article paragraphs into the reader and clipped Markdown notes.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.fetchFullContent)
         .onChange(async (val) => {
@@ -4538,8 +4579,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Otomatik Kaydetme Limiti (Auto-Save Limit)')
-      .setDesc('Her otomatik taramada en fazla kaç adet yeni haber not olarak kaydedilsin (Varsayılan: 10)')
+      .setName('Auto-clip limit per refresh')
+      .setDesc('Maximum number of new notes to create during a single sync.')
       .addSlider(slider => slider
         .setLimits(1, 25, 1)
         .setValue(this.plugin.settings.autoSaveLimit || 10)
@@ -4550,8 +4591,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Yalnızca CVE İçerenleri Otomatik Kaydet (CVE Only)')
-      .setDesc('Açık olduğunda yalnızca resmi CVE kodu tespit edilen kritik zafiyetleri otomatik kaydeder')
+      .setName('Only auto-clip items with CVE')
+      .setDesc('Restricts auto-clipping to items referencing an official CVE identifier.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.autoSaveOnlyCVE)
         .onChange(async (val) => {
@@ -4560,10 +4601,10 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Tüm Akışı Şimdi Vault\'a Not Olarak Aktar')
-      .setDesc('Şu an yüklü olan tüm haber akışını hemen not olarak kaydet')
+      .setName('Clip visible feed now')
+      .setDesc('Immediately clips the currently loaded feed items into your save folder.')
       .addButton(btn => btn
-        .setButtonText('Şimdi Senkronize Et & Kaydet')
+        .setButtonText('Sync and clip now')
         .setCta()
         .onClick(async () => {
           const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
@@ -4575,22 +4616,22 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Haber Değişim Süresi (Rotation Interval)')
-      .setDesc('Her haber kartının ekranda kalma süresi (Varsayılan: 5 Dakika / 300 Saniye)')
+      .setName('Spotlight rotation interval')
+      .setDesc('How long each spotlight story remains active before advancing.')
       .addDropdown(drop => drop
-        .addOption('30', '30 Saniye')
-        .addOption('60', '1 Dakika')
-        .addOption('180', '3 Dakika')
-        .addOption('300', '5 Dakika (Varsayılan)')
-        .addOption('600', '10 Dakika')
-        .addOption('900', '15 Dakika')
+        .addOption('30', '30 seconds')
+        .addOption('60', '1 minute')
+        .addOption('180', '3 minutes')
+        .addOption('300', '5 minutes (default)')
+        .addOption('600', '10 minutes')
+        .addOption('900', '15 minutes')
         .setValue(String(this.plugin.settings.rotationIntervalSec || 300))
         .onChange(async (val) => {
           this.plugin.settings.rotationIntervalSec = parseInt(val, 10) || 300;
           await this.plugin.saveSettings();
         }))
       .addText(text => text
-        .setPlaceholder('Örn: 300')
+        .setPlaceholder('300')
         .setValue(String(this.plugin.settings.rotationIntervalSec || 300))
         .onChange(async (val) => {
           const num = parseInt(val, 10);
@@ -4601,8 +4642,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Max Items per Feed')
-      .setDesc('Number of latest items to pull from each intelligence source')
+      .setName('Max items per feed')
+      .setDesc('Number of latest items to pull from each intelligence source.')
       .addSlider(slider => slider
         .setLimits(5, 30, 5)
         .setValue(this.plugin.settings.maxItemsPerFeed)
@@ -4612,11 +4653,11 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }));
 
-    containerEl.createEl('h3', { text: 'Intelligence Streams' });
+    new Setting(containerEl).setName('Intelligence streams').setHeading();
 
     new Setting(containerEl)
-      .setName('CISA KEV Catalog')
-      .setDesc('Official Known Exploited Vulnerabilities catalog (JSON)')
+      .setName('CISA KEV catalog')
+      .setDesc('Official Known Exploited Vulnerabilities catalog (JSON).')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableCISA)
         .onChange(async (v) => {
@@ -4626,7 +4667,7 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('BleepingComputer')
-      .setDesc('Ransomware and high-impact security breaches')
+      .setDesc('Ransomware and high-impact security breaches.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableBleeping)
         .onChange(async (v) => {
@@ -4636,7 +4677,7 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('The Hacker News')
-      .setDesc('Global cybersecurity journalism & breaking news')
+      .setDesc('Global cybersecurity journalism and breaking advisories.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableTHN)
         .onChange(async (v) => {
@@ -4646,7 +4687,7 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('PortSwigger Research')
-      .setDesc('Burp Suite research & novel web attack vectors')
+      .setDesc('Burp Suite research and novel web attack vectors.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enablePortSwigger)
         .onChange(async (v) => {
@@ -4655,8 +4696,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Reddit /r/netsec')
-      .setDesc('Community technical analyses and exploit writeups')
+      .setName('Reddit r/netsec')
+      .setDesc('Community technical analyses and exploit writeups.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableNetsec)
         .onChange(async (v) => {
@@ -4666,7 +4707,7 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('USOM')
-      .setDesc('Türkiye Ulusal Siber Olaylara Müdahale Merkezi feed')
+      .setDesc('Turkish National Cyber Incident Response Center threat feed.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableUSOM)
         .onChange(async (v) => {
@@ -4675,8 +4716,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('arXiv cs.CR (Kriptografi ve Güvenlik)')
-      .setDesc('arXiv Cryptography & Security (cs.CR) kategorisinden güncel akademik siber güvenlik makalelerini çeker')
+      .setName('arXiv cs.CR (Cryptography and Security)')
+      .setDesc('Recent academic cybersecurity preprints from arXiv cs.CR.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableArxivPapers !== false)
         .onChange(async (v) => {
@@ -4685,8 +4726,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('arXiv cs.AI (Yapay Zeka & Otonom Ajanlar)')
-      .setDesc('Agentic pentest, LLM güvenliği ve akıl yürütme makaleleri için cs.AI akışını açar')
+      .setName('arXiv cs.AI (Artificial Intelligence)')
+      .setDesc('Agentic pentesting, LLM security, and reasoning research.')
       .addToggle(toggle => toggle
         .setValue(Boolean(this.plugin.settings.enableArxivAI))
         .onChange(async (v) => {
@@ -4695,8 +4736,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('arXiv cs.NI (Ağ Güvenliği & NIDS)')
-      .setDesc('Ağ mimarisi, trafik analizi ve saldırı tespit sistemleri (NIDS) makaleleri için cs.NI akışını açar')
+      .setName('arXiv cs.NI (Networking and Internet Architecture)')
+      .setDesc('Network security, traffic analysis, and NIDS preprints.')
       .addToggle(toggle => toggle
         .setValue(Boolean(this.plugin.settings.enableArxivNI))
         .onChange(async (v) => {
@@ -4705,8 +4746,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('arXiv cs.LG (Makine Öğrenmesi & Adversarial ML)')
-      .setDesc('Conformal prediction, anomali tespiti ve adversarial makine öğrenmesi makaleleri için cs.LG akışını açar')
+      .setName('arXiv cs.LG (Machine Learning)')
+      .setDesc('Conformal prediction, anomaly detection, and adversarial ML.')
       .addToggle(toggle => toggle
         .setValue(Boolean(this.plugin.settings.enableArxivLG))
         .onChange(async (v) => {
@@ -4715,8 +4756,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Seçilmiş LLM & Pentest Makale Kütüphanesi')
-      .setDesc('VulnBot, PentestGPT, AutoPenBench, P2SQL ve web pentest LLM makalelerini Makaleler sekmesinde gösterir')
+      .setName('Curated LLM and pentest paper library')
+      .setDesc('Includes foundational LLM pentesting papers (VulnBot, PentestGPT, AutoPenBench, P2SQL) in the Papers tab.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableCuratedPapers !== false)
         .onChange(async (v) => {
