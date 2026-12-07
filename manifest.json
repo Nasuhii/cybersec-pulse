@@ -1,9 +1,9 @@
 {
   "id": "cybersec-pulse",
   "name": "CyberSec Pulse",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minAppVersion": "0.15.0",
-  "description": "Minimalist Cybersecurity Threat Radar, Academic Paper Reader (arXiv cs.CR) & 1-Click Vault Note Clipper.",
+  "description": "Track cybersecurity threats, read arXiv security papers, clip structured notes with EPSS, MITRE ATT&CK, IOCs, and build daily reading streaks.",
   "author": "Nasuhii",
   "authorUrl": "https://github.com/Nasuhii",
   "isDesktopOnly": false

@@ -1,303 +1,548 @@
 /* ==========================================================================
-   CyberSec Pulse - Minimalist Monochrome (Matte Black & Slate/Charcoal) Theme
-   High-contrast, zero-distraction, brutalist-minimal threat intelligence radar.
+   CyberSec Pulse — Native Obsidian Adaptive UI
+   Automatically inherits Obsidian's sidebar/pane surface & live accent color.
+   Responsive via CSS Container Queries for narrow sidebars.
    ========================================================================== */
 
-:root {
-  /* Minimalist Gray & Black Core Palette */
-  --cp-bg: #0d0e10;
-  --cp-card-bg: #151619;
-  --cp-card-hover: #1a1b1f;
-  --cp-border: #232529;
-  --cp-border-subtle: #1c1d21;
-  --cp-border-focus: #3f424a;
-  --cp-text-title: #f4f4f5;
-  --cp-text-body: #a1a1aa;
-  --cp-text-muted: #71717a;
-  --cp-text-faint: #52525b;
-  --cp-highlight: #ffffff;
-  --cp-accent: #d4d4d8;
-  --cp-accent-bg: rgba(255, 255, 255, 0.04);
-  --cp-accent-hover: rgba(255, 255, 255, 0.09);
-  --cp-guidance-bg: #131417;
-  --cp-guidance-border: #52525b;
-  --cp-row-hover: #18191d;
-  --cp-active-row: #1d1e23;
-  --cp-active-indicator: #e4e4e7;
-  --cp-success: #34d399;
-  --cp-success-bg: rgba(52, 211, 153, 0.12);
-  --cp-success-border: rgba(52, 211, 153, 0.35);
-}
-
-/* Dark Theme Variables */
-.theme-dark .cybersec-pulse-container {
-  --cp-bg: #0d0e10;
-  --cp-card-bg: #151619;
-  --cp-card-hover: #1a1b1f;
-  --cp-border: #232529;
-  --cp-border-subtle: #1c1d21;
-  --cp-border-focus: #3f424a;
-  --cp-text-title: #f4f4f5;
-  --cp-text-body: #a1a1aa;
-  --cp-text-muted: #71717a;
-  --cp-text-faint: #52525b;
-  --cp-highlight: #ffffff;
-  --cp-accent: #d4d4d8;
-  --cp-accent-bg: rgba(255, 255, 255, 0.04);
-  --cp-accent-hover: rgba(255, 255, 255, 0.09);
-  --cp-guidance-bg: #131417;
-  --cp-guidance-border: #52525b;
-  --cp-row-hover: #18191d;
-  --cp-active-row: #1d1e23;
-  --cp-active-indicator: #e4e4e7;
-}
-
-/* Light Theme Variables (Clean Apple / Vercel Monochrome) */
-.theme-light .cybersec-pulse-container {
-  --cp-bg: #fafafa;
-  --cp-card-bg: #ffffff;
-  --cp-card-hover: #f4f4f5;
-  --cp-border: #e4e4e7;
-  --cp-border-subtle: #f0f0f2;
-  --cp-border-focus: #a1a1aa;
-  --cp-text-title: #18181b;
-  --cp-text-body: #3f3f46;
-  --cp-text-muted: #71717a;
-  --cp-text-faint: #a1a1aa;
-  --cp-highlight: #09090b;
-  --cp-accent: #27272a;
-  --cp-accent-bg: rgba(0, 0, 0, 0.04);
-  --cp-accent-hover: rgba(0, 0, 0, 0.08);
-  --cp-guidance-bg: #f4f4f5;
-  --cp-guidance-border: #71717a;
-  --cp-row-hover: #f4f4f5;
-  --cp-active-row: #ebecef;
-  --cp-active-indicator: #18181b;
-  --cp-success: #059669;
-  --cp-success-bg: rgba(5, 150, 105, 0.1);
-  --cp-success-border: rgba(5, 150, 105, 0.3);
-}
-
-.cybersec-pulse-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 8px 10px;
-  box-sizing: border-box;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", var(--font-interface), sans-serif;
-  gap: 8px;
+/* Remove outer view-content gutter/background mismatch in any community theme */
+.workspace-leaf-content[data-type="cybersec-pulse-view"] > .view-content {
+  padding: 0;
+  background: transparent;
   overflow: hidden;
-  line-height: 1.4;
-  background: var(--cp-bg);
-  color: var(--cp-text-body);
+}
+
+/* Default Mode: Native Obsidian Theme Compatibility
+   Inherits exact surface + accent from ANY Obsidian theme (Velocity, Minimal,
+   Catppuccin, Nord, Default, Light or Dark) with zero background seam. */
+.cybersec-pulse-container,
+.cybersec-reader-modal,
+.cybersec-pulse-container[data-cp-theme="obsidian"],
+.cybersec-reader-modal[data-cp-theme="obsidian"] {
+  --cp-bg: transparent;
+  --cp-bg-solid: var(--background-primary);
+  --cp-surface: var(--background-secondary);
+  --cp-surface-subtle: var(--background-modifier-form-field, var(--background-secondary));
+  --cp-hover: var(--background-modifier-hover);
+  --cp-active: color-mix(in srgb, var(--cp-signal) 10%, var(--background-modifier-hover));
+  --cp-border: var(--background-modifier-border);
+  --cp-border-subtle: color-mix(in srgb, var(--background-modifier-border) 65%, transparent);
+  --cp-text-primary: var(--text-normal);
+  --cp-text-secondary: var(--text-muted);
+  --cp-text-muted: var(--text-faint);
+  --cp-text-read: var(--text-faint);
+
+  /* Live Obsidian Accent Color (automatically tracks Settings -> Appearance -> Accent color) */
+  --cp-signal: var(--interactive-accent);
+  --cp-signal-hover: var(--interactive-accent-hover, var(--interactive-accent));
+  --cp-signal-text: var(--text-accent, var(--interactive-accent));
+  --cp-signal-on: var(--text-on-accent, #ffffff);
+  --cp-signal-soft: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  --cp-signal-border: color-mix(in srgb, var(--interactive-accent) 34%, transparent);
+
+  /* Native semantic hues from active Obsidian theme */
+  --cp-watch: var(--text-accent, var(--interactive-accent));
+  --cp-watch-soft: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  --cp-ok: var(--color-green, #34d399);
+  --cp-ok-soft: color-mix(in srgb, var(--color-green, #34d399) 14%, transparent);
+
+  /* Native radii */
+  --cp-radius-sm: var(--radius-s, 6px);
+  --cp-radius-md: var(--radius-m, 8px);
+}
+
+/* When docked inside left/right sidebar (.mod-sidedock):
+   Sidebar already paints --background-secondary, so inner cards use
+   --background-primary (or --background-primary-alt) for crisp, native depth. */
+.mod-sidedock .cybersec-pulse-container[data-cp-theme="obsidian"] {
+  --cp-bg: transparent;
+  --cp-bg-solid: var(--background-secondary);
+  --cp-surface: var(--background-primary-alt, var(--background-primary));
+  --cp-surface-subtle: var(--background-primary);
+}
+
+/* Reader modal inherits Obsidian's native modal background seamlessly */
+.modal .cybersec-reader-modal[data-cp-theme="obsidian"] {
+  --cp-bg: transparent;
+  --cp-bg-solid: var(--modal-background, var(--background-primary));
+  --cp-surface: var(--background-secondary);
+}
+
+/* Optional Standalone Signal Wire Palette (Dark) */
+.theme-dark .cybersec-pulse-container[data-cp-theme="signal-wire"],
+.theme-dark .cybersec-reader-modal[data-cp-theme="signal-wire"] {
+  --cp-bg: #0f1013;
+  --cp-bg-solid: #0f1013;
+  --cp-surface: #15171c;
+  --cp-surface-subtle: #15171c;
+  --cp-hover: #1c1f26;
+  --cp-active: #21252e;
+  --cp-border: #252932;
+  --cp-border-subtle: #1c1f27;
+  --cp-text-primary: #eef0f3;
+  --cp-text-secondary: #9ba1ad;
+  --cp-text-muted: #686e7a;
+  --cp-text-read: #727885;
+}
+
+/* Optional Standalone Signal Wire Palette (Light) */
+.theme-light .cybersec-pulse-container[data-cp-theme="signal-wire"],
+.theme-light .cybersec-reader-modal[data-cp-theme="signal-wire"] {
+  --cp-bg: #ffffff;
+  --cp-bg-solid: #ffffff;
+  --cp-surface: #f7f8fa;
+  --cp-surface-subtle: #f7f8fa;
+  --cp-hover: #f0f2f5;
+  --cp-active: #e8ebf0;
+  --cp-border: #e2e5ec;
+  --cp-border-subtle: #edf0f4;
+  --cp-text-primary: #111317;
+  --cp-text-secondary: #4a505c;
+  --cp-text-muted: #7b8290;
+  --cp-text-read: #8d94a2;
 }
 
 /* ==========================================================================
-   1. Minimalist Monochrome Header Bar
+   Root Container (Container Query Context)
+   ========================================================================== */
+.cybersec-pulse-container {
+  container-type: inline-size;
+  container-name: cp;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: var(--font-interface);
+  overflow: hidden;
+  line-height: 1.45;
+  background: var(--cp-bg);
+  color: var(--cp-text-secondary);
+  outline: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.cybersec-pulse-container *,
+.cybersec-pulse-container *::before,
+.cybersec-pulse-container *::after,
+.cybersec-reader-modal *,
+.cybersec-reader-modal *::before,
+.cybersec-reader-modal *::after {
+  box-sizing: border-box;
+}
+
+/* Reset Obsidian & Community Theme (e.g. Velocity) aggressive button defaults
+   inside CyberSec Pulse so controls stay crisp, flat, and never bloated. */
+.cybersec-pulse-container button,
+.cybersec-reader-modal button {
+  font-family: inherit;
+  height: auto;
+  min-height: 0;
+  line-height: 1.2;
+  margin: 0;
+  box-shadow: none;
+  -webkit-app-region: no-drag;
+}
+
+/* ==========================================================================
+   1. Header & Clean Primary Underline Tabs
    ========================================================================== */
 .cybersec-pulse-header {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  background: var(--cp-card-bg);
-  padding: 6px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--cp-border);
+  background: transparent;
+  border-bottom: 1px solid var(--cp-border);
+  flex-shrink: 0;
 }
 
 .cybersec-pulse-topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 10px 12px 6px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .cybersec-pulse-brand {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-/* Minimalist Monogram Badge [CP] */
-.cybersec-hn-logo {
+.cybersec-pulse-mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  background: var(--cp-border);
-  color: var(--cp-highlight);
-  font-family: var(--font-monospace);
-  font-size: 10px;
-  font-weight: 700;
-  border: 1px solid var(--cp-border-focus);
-  border-radius: 3px;
-  line-height: 1;
+  width: 16px;
+  height: 16px;
+  color: var(--cp-signal-text);
+  flex-shrink: 0;
+}
+
+.cybersec-pulse-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Motivated animation ONLY while actively fetching feeds */
+@keyframes cp-sync-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.cybersec-pulse-mark.is-syncing {
+  animation: cp-sync-fade 0.9s ease-in-out infinite;
 }
 
 .cybersec-pulse-title {
-  font-size: 0.82em;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--cp-text-title);
-  font-family: var(--font-monospace);
-}
-
-.theme-dark .cybersec-pulse-title {
-  color: var(--cp-text-title);
-}
-
-.cybersec-pulse-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.65em;
-  font-family: var(--font-monospace);
-  text-transform: uppercase;
-  color: var(--cp-text-faint);
+  font-size: 13.5px;
   font-weight: 600;
-  margin-left: 2px;
-}
-
-.cybersec-pulse-status-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 5px rgba(16, 185, 129, 0.5);
-}
-
-.cybersec-pulse-status-dot.paused {
-  background: var(--cp-text-faint);
-  box-shadow: none;
+  letter-spacing: -0.015em;
+  color: var(--cp-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cybersec-pulse-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
-/* Sleek Minimalist Controls */
-.cybersec-hn-btn {
-  background: var(--cp-accent-bg);
+/* Clickable Reading Streak & Academic Rank Pill */
+.cybersec-pulse-container button.cybersec-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-secondary);
+  background-color: var(--cp-surface);
   border: 1px solid var(--cp-border);
-  border-radius: 3px;
-  padding: 2px 6px;
-  font-size: 0.72em;
-  font-family: var(--font-monospace);
-  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  white-space: nowrap;
   cursor: pointer;
-  color: var(--cp-text-body);
+  margin-right: 2px;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.cybersec-pulse-container button.cybersec-streak-pill:hover {
+  background-color: var(--cp-hover);
+  border-color: var(--cp-signal-border);
+  color: var(--cp-text-primary);
+}
+
+.cybersec-pulse-container button.cybersec-streak-pill.is-done {
+  color: var(--cp-ok);
+  background-color: var(--cp-ok-soft);
+  border-color: transparent;
+}
+
+.cybersec-pulse-container button.cybersec-streak-pill.is-at-risk {
+  color: var(--cp-signal-text);
+  border-color: var(--cp-signal-border);
+}
+
+.cybersec-streak-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.12s ease;
+  flex-shrink: 0;
 }
 
-.cybersec-hn-btn:hover {
-  background: var(--cp-accent-hover);
-  border-color: var(--cp-border-focus);
-  color: var(--cp-highlight);
-}
-
-.cybersec-hn-btn svg {
+.cybersec-streak-icon svg {
   width: 12px;
   height: 12px;
 }
 
-.cybersec-sort-btn {
-  letter-spacing: 0.04em;
+.cybersec-streak-days {
+  font-weight: 600;
 }
 
-/* Minimalist Subnav (all | must-read | cisa | ...) */
+.cybersec-streak-sep {
+  opacity: 0.45;
+}
+
+.cybersec-streak-rank {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cybersec-pulse-container button.cybersec-hn-btn {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--cp-radius-sm);
+  padding: 4px 7px;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--cp-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.cybersec-pulse-container button.cybersec-hn-btn:hover {
+  background-color: var(--cp-hover);
+  color: var(--cp-text-primary);
+}
+
+.cybersec-pulse-container button.cybersec-sort-btn {
+  border-color: var(--cp-border);
+  background-color: var(--cp-surface);
+  padding: 3px 8px;
+}
+
+.cybersec-pulse-container button.cybersec-sort-btn:hover {
+  border-color: var(--cp-signal-border);
+  color: var(--cp-text-primary);
+}
+
+.cybersec-pulse-container button.cybersec-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.cybersec-pulse-container button.cybersec-hn-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Clean Primary View Tabs (Always fits without crowding or gray boxes) */
 .cybersec-hn-subnav {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  font-size: 0.72em;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: var(--cp-text-muted);
-  padding-top: 4px;
-  border-top: 1px solid var(--cp-border-subtle);
+  gap: 14px;
+  padding: 0 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.cybersec-hn-pipe {
-  color: var(--cp-border-focus);
-  opacity: 0.5;
-  user-select: none;
+.cybersec-hn-subnav::-webkit-scrollbar {
+  display: none;
 }
 
-.cybersec-hn-navlink {
-  cursor: pointer;
-  color: var(--cp-text-muted);
-  text-decoration: none;
+.cybersec-pulse-container button.cybersec-hn-navlink {
+  background-color: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 6px 1px 7px;
+  font-size: 12px;
   font-weight: 500;
-  transition: color 0.12s ease;
+  color: var(--cp-text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: color 0.12s ease, border-color 0.12s ease;
 }
 
-.cybersec-hn-navlink:hover {
-  color: var(--cp-highlight);
-  text-decoration: none;
+.cybersec-pulse-container button.cybersec-hn-navlink:hover {
+  background-color: transparent;
+  color: var(--cp-text-primary);
 }
 
-.cybersec-hn-navlink.is-active {
+.cybersec-pulse-container button.cybersec-hn-navlink.is-active {
+  background-color: transparent;
+  color: var(--cp-signal-text);
   font-weight: 600;
-  color: var(--cp-highlight);
-  border-bottom: 1px solid var(--cp-highlight);
+  border-bottom-color: var(--cp-signal);
 }
 
 /* ==========================================================================
-   2. Rotator Stage Card
+   2. Integrated Search + Source Filter Bar
+   ========================================================================== */
+.cybersec-filter-area {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 2px;
+  background: transparent;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.cybersec-search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-sm);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cybersec-search-box:focus-within {
+  border-color: var(--cp-signal);
+  box-shadow: 0 0 0 2px var(--cp-signal-soft);
+}
+
+.cybersec-search-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--cp-text-muted);
+  flex-shrink: 0;
+}
+
+.cybersec-search-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cybersec-pulse-container input.cybersec-search-input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  font-size: 12px;
+  padding: 0;
+  margin: 0;
+  border: none !important;
+  outline: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--cp-text-primary);
+  font-family: inherit;
+}
+
+.cybersec-pulse-container input.cybersec-search-input::placeholder {
+  color: var(--cp-text-muted);
+}
+
+.cybersec-pulse-container button.cybersec-search-clear {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--cp-hover);
+  color: var(--cp-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cybersec-pulse-container button.cybersec-search-clear.is-visible {
+  display: inline-flex;
+}
+
+.cybersec-pulse-container button.cybersec-search-clear:hover {
+  color: var(--cp-text-primary);
+  background-color: var(--cp-border);
+}
+
+/* Compact Native Source Dropdown */
+.cybersec-pulse-container select.cybersec-source-select {
+  flex: 0 0 auto;
+  max-width: 122px;
+  height: 28px;
+  padding: 0 24px 0 8px;
+  margin: 0;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--cp-text-secondary);
+  background-color: var(--cp-surface);
+  background-position: right 6px center;
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-sm);
+  box-shadow: none;
+  cursor: pointer;
+  outline: none;
+  text-overflow: ellipsis;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.cybersec-pulse-container select.cybersec-source-select:hover {
+  color: var(--cp-text-primary);
+  border-color: var(--cp-signal-border);
+}
+
+.cybersec-pulse-container select.cybersec-source-select:focus {
+  border-color: var(--cp-signal);
+  box-shadow: 0 0 0 2px var(--cp-signal-soft);
+}
+
+.cybersec-pulse-container select.cybersec-source-select.has-filter {
+  color: var(--cp-signal-text);
+  border-color: var(--cp-signal-border);
+  background-color: var(--cp-signal-soft);
+}
+
+/* ==========================================================================
+   3. Spotlight / Lead Story (Elevated Surface Card, Accent Signal Rail)
    ========================================================================== */
 .cybersec-rotator-wrapper {
   display: flex;
   flex-direction: column;
-  background: var(--cp-card-bg);
+  background: var(--cp-surface);
   border: 1px solid var(--cp-border);
-  border-radius: 4px;
+  border-radius: var(--cp-radius-md);
+  margin: 8px 12px 4px;
+  position: relative;
   overflow: hidden;
-  box-shadow: none !important;
-  transition: border-color 0.15s ease;
-}
-
-.cybersec-rotator-wrapper:hover {
-  border-color: var(--cp-border-focus);
+  flex-shrink: 0;
 }
 
 .cybersec-progress-track {
   width: 100%;
   height: 2px;
-  background: var(--cp-border-subtle);
-  position: relative;
+  background: transparent;
   overflow: hidden;
 }
 
 .cybersec-progress-bar {
   height: 100%;
   width: 0%;
-  background: var(--cp-highlight);
+  background: var(--cp-signal);
+  opacity: 0.7;
   transition: width 0.2s linear;
 }
 
+.cybersec-rotator-wrapper.is-critical .cybersec-progress-bar {
+  background: var(--cp-signal);
+  opacity: 0.95;
+}
+
 .cybersec-progress-bar.is-paused {
-  background: var(--cp-text-faint);
+  opacity: 0.25;
 }
 
 .cybersec-rotator-card {
-  padding: 8px 10px;
+  padding: 10px 12px 11px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 130px;
+  min-width: 0;
 }
 
 .cybersec-rotator-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.72em;
+  font-size: 11px;
+  color: var(--cp-text-muted);
+  gap: 6px;
+  min-width: 0;
 }
 
 .cybersec-rotator-meta-left {
@@ -305,138 +550,105 @@
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
-/* Score Pill (▲ 9.8/10) */
-.cybersec-hn-score-pill {
+.cybersec-score-num {
   font-family: var(--font-monospace);
-  font-weight: 700;
-  font-size: 0.88em;
-  color: var(--cp-highlight);
-  letter-spacing: 0.02em;
-  background: var(--cp-accent-bg);
-  border: 1px solid var(--cp-border);
-  padding: 0 5px;
-  border-radius: 2px;
-}
-
-.cybersec-hn-tier-tag {
-  font-size: 0.82em;
+  font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-primary);
 }
 
-.cybersec-hn-tier-tag.must-read {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  padding: 0 4px;
-  border-radius: 2px;
-  font-weight: 700;
+.cybersec-score-num.is-critical {
+  color: var(--cp-signal-text);
 }
 
-.cybersec-hn-tier-tag.high {
-  color: #d4d4d8;
+.cybersec-meta-sep {
+  opacity: 0.45;
 }
 
-.cybersec-hn-tier-tag.medium {
-  color: var(--cp-text-muted);
-}
-
-.cybersec-hn-tier-tag.low {
-  color: var(--cp-text-faint);
+.cybersec-meta-source {
+  color: var(--cp-text-secondary);
+  font-weight: 500;
 }
 
 .cybersec-timestamp {
   color: var(--cp-text-muted);
-  font-size: 0.88em;
 }
 
 .cybersec-rotator-nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .cybersec-counter {
-  font-size: 0.85em;
+  font-size: 10.5px;
   font-family: var(--font-monospace);
-  color: var(--cp-text-faint);
-  margin-right: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-muted);
+  margin-right: 3px;
 }
 
-.cybersec-rotator-btn {
-  background: transparent;
-  border: 1px solid var(--cp-border);
-  border-radius: 2px;
-  width: 18px;
-  height: 18px;
+.cybersec-pulse-container button.cybersec-rotator-btn {
+  background-color: transparent;
+  border: none;
+  border-radius: 4px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   color: var(--cp-text-muted);
-  transition: all 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.cybersec-rotator-btn:hover {
-  background: var(--cp-card-hover);
-  color: var(--cp-highlight);
-  border-color: var(--cp-border-focus);
+.cybersec-pulse-container button.cybersec-rotator-btn:hover {
+  background-color: var(--cp-hover);
+  color: var(--cp-text-primary);
 }
 
-.cybersec-rotator-btn svg {
-  width: 11px;
-  height: 11px;
+.cybersec-pulse-container button.cybersec-rotator-btn svg {
+  width: 13px;
+  height: 13px;
 }
 
 .cybersec-rotator-title {
-  font-size: 0.94em;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--cp-text-title);
-  line-height: 1.35;
+  color: var(--cp-text-primary);
+  line-height: 1.38;
+  letter-spacing: -0.01em;
   cursor: pointer;
   margin: 0;
-  transition: color 0.12s ease;
+  overflow-wrap: anywhere;
+}
+
+.cybersec-rotator-title.is-read {
+  color: var(--cp-text-secondary);
 }
 
 .cybersec-rotator-title:hover {
-  color: var(--cp-highlight);
+  color: var(--cp-signal-text);
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-/* Student Assessment Guidance Callout (Charcoal / Slate Minimalist) */
-.cybersec-student-guidance {
-  background: var(--cp-guidance-bg);
-  border-left: 3px solid var(--cp-guidance-border);
-  border-top: 1px solid var(--cp-border);
-  border-right: 1px solid var(--cp-border);
-  border-bottom: 1px solid var(--cp-border);
-  border-radius: 3px;
-  padding: 5px 8px;
-  font-size: 0.74em;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cybersec-guidance-head {
-  font-weight: 600;
-  color: var(--cp-highlight);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-}
-
-.cybersec-guidance-body {
-  color: var(--cp-text-body);
+.cybersec-analysis-line {
+  font-size: 11px;
+  color: var(--cp-text-muted);
   line-height: 1.35;
 }
 
 .cybersec-rotator-desc {
-  font-size: 0.78em;
-  color: var(--cp-text-muted);
-  line-height: 1.4;
+  font-size: 11.5px;
+  color: var(--cp-text-secondary);
+  line-height: 1.45;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -444,122 +656,232 @@
   margin: 0;
 }
 
+/* Inline Intelligence Strip (CVE + EPSS Bar + Watchlist Tokens) */
+.cybersec-intel-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 11px;
+  margin-top: 1px;
+}
+
+.cybersec-cve-tag {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cp-signal-text);
+  text-decoration: none;
+}
+
+.cybersec-epss-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-secondary);
+}
+
+.cybersec-epss-track {
+  display: inline-block;
+  width: 32px;
+  height: 3px;
+  background: var(--cp-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.cybersec-epss-track-lg {
+  width: 56px;
+}
+
+.cybersec-epss-fill {
+  display: block;
+  height: 100%;
+  background: var(--cp-signal);
+  border-radius: 2px;
+}
+
+.cybersec-epss-text {
+  font-family: var(--font-monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-secondary);
+}
+
+.cybersec-watch-token {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--cp-watch);
+  background: var(--cp-watch-soft);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.cybersec-mitre-token {
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--cp-text-secondary);
+  background: var(--cp-hover);
+  border: 1px solid var(--cp-border);
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-decoration: none;
+  transition: color 0.12s ease, border-color 0.12s ease;
+}
+
+a.cybersec-mitre-token:hover {
+  color: var(--cp-signal-text);
+  border-color: var(--cp-signal-border);
+}
+
+.cybersec-cluster-token {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--cp-text-muted);
+  border: 1px solid var(--cp-border);
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
 .cybersec-rotator-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 2px;
-  padding-top: 5px;
-  border-top: 1px solid var(--cp-border-subtle);
-}
-
-.cybersec-cve-group {
-  display: flex;
   flex-wrap: wrap;
-  gap: 3px;
-}
-
-.cybersec-cve-chip {
-  font-family: var(--font-monospace);
-  font-size: 0.68em;
-  font-weight: 600;
-  color: #f87171;
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.22);
-  padding: 0 4px;
-  border-radius: 2px;
-}
-
-.theme-dark .cybersec-cve-chip {
-  color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.3);
-  background: rgba(239, 68, 68, 0.1);
+  margin-top: 4px;
+  gap: 6px;
 }
 
 .cybersec-action-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 
-.cybersec-hn-action-btn {
-  background: var(--cp-accent-bg);
+.cybersec-pulse-container button.cybersec-hn-action-btn {
+  background-color: transparent;
   border: 1px solid var(--cp-border);
-  border-radius: 2px;
-  padding: 2px 7px;
-  font-size: 0.72em;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: var(--cp-text-body);
+  border-radius: var(--cp-radius-sm);
+  padding: 4px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--cp-text-secondary);
   cursor: pointer;
-  transition: all 0.12s ease;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
-.cybersec-hn-action-btn:hover {
-  color: var(--cp-highlight);
-  border-color: var(--cp-border-focus);
-  background: var(--cp-accent-hover);
+.cybersec-pulse-container button.cybersec-hn-action-btn:hover {
+  background-color: var(--cp-hover);
+  color: var(--cp-text-primary);
+  border-color: var(--cp-border);
 }
 
-.cybersec-hn-action-btn.is-saved {
-  color: var(--cp-success);
-  border-color: var(--cp-success-border);
-  background: var(--cp-success-bg);
+.cybersec-pulse-container button.cybersec-hn-action-btn.is-primary {
+  background-color: var(--cp-signal);
+  color: var(--cp-signal-on);
+  border-color: transparent;
   font-weight: 600;
 }
 
-.theme-dark .cybersec-hn-action-btn.is-saved {
-  color: var(--cp-success);
-  border-color: var(--cp-success-border);
-  background: var(--cp-success-bg);
+.cybersec-pulse-container button.cybersec-hn-action-btn.is-primary:hover {
+  background-color: var(--cp-signal-hover);
+  color: var(--cp-signal-on);
+}
+
+.cybersec-pulse-container button.cybersec-hn-action-btn.is-saved {
+  color: var(--cp-ok);
+  background-color: var(--cp-ok-soft);
+  border-color: transparent;
+}
+
+.cybersec-pulse-container button.cybersec-hn-action-btn.is-muted {
+  color: var(--cp-text-muted);
+  border-color: var(--cp-border-subtle);
+}
+
+.cybersec-pulse-container button.cybersec-bm-btn {
+  padding: 4px 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cybersec-pulse-container button.cybersec-bm-btn svg,
+.cybersec-pulse-container button.cybersec-hn-mini-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.cybersec-pulse-container button.cybersec-bm-btn.is-bookmarked,
+.cybersec-pulse-container button.cybersec-hn-mini-btn.is-bookmarked,
+.cybersec-reader-modal button.cybersec-hn-reader-btn-secondary.is-bookmarked {
+  color: var(--cp-signal-text);
+  background-color: var(--cp-signal-soft);
+  border-color: var(--cp-signal-border);
+}
+
+.cybersec-pulse-container button.cybersec-bm-btn.is-bookmarked svg,
+.cybersec-pulse-container button.cybersec-hn-mini-btn.is-bookmarked svg {
+  fill: currentColor;
 }
 
 /* ==========================================================================
-   3. Search Bar
-   ========================================================================== */
-.cybersec-filter-area {
-  display: flex;
-  flex-direction: column;
-}
-
-.cybersec-search-input {
-  width: 100%;
-  font-size: 0.76em;
-  padding: 5px 8px;
-  border: 1px solid var(--cp-border);
-  background: var(--cp-card-bg);
-  border-radius: 3px;
-  color: var(--cp-text-title);
-  box-sizing: border-box;
-  outline: none;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  transition: border-color 0.12s ease;
-}
-
-.cybersec-search-input::placeholder {
-  color: var(--cp-text-faint);
-}
-
-.cybersec-search-input:focus {
-  border-color: var(--cp-border-focus);
-  box-shadow: 0 0 0 1px var(--cp-border-focus);
-}
-
-/* ==========================================================================
-   4. Stream / Wire Feed Header
+   4. Wire List Header & Rows (Tabular Score + Unread Dot + Accent Rail)
    ========================================================================== */
 .cybersec-wire-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.68em;
-  font-family: var(--font-monospace);
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--cp-text-faint);
-  letter-spacing: 0.05em;
-  padding: 0 2px;
-  border-bottom: 1px solid var(--cp-border-subtle);
-  padding-bottom: 3px;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cp-text-muted);
+  padding: 6px 14px 4px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.cybersec-wire-header > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cybersec-wire-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cybersec-pulse-container button.cybersec-unread-toggle {
+  background-color: transparent;
+  border: 1px solid var(--cp-border);
+  border-radius: 99px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--cp-text-muted);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.cybersec-pulse-container button.cybersec-unread-toggle:hover {
+  color: var(--cp-text-primary);
+  background-color: var(--cp-hover);
+}
+
+.cybersec-pulse-container button.cybersec-unread-toggle.is-active {
+  color: var(--cp-signal-text);
+  background-color: var(--cp-signal-soft);
+  border-color: var(--cp-signal-border);
 }
 
 .cybersec-wire-list {
@@ -567,10 +889,10 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+  padding: 2px 8px 12px;
 }
 
-/* Custom Minimalist Scrollbar */
 .cybersec-wire-list::-webkit-scrollbar,
 .cybersec-reader-content::-webkit-scrollbar {
   width: 4px;
@@ -582,302 +904,1101 @@
   border-radius: 2px;
 }
 
-.cybersec-wire-list::-webkit-scrollbar-thumb:hover,
-.cybersec-reader-content::-webkit-scrollbar-thumb:hover {
-  background: var(--cp-border-focus);
-}
-
-/* ==========================================================================
-   5. Wire Story Rows
-   ========================================================================== */
 .cybersec-wire-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 5px;
-  padding: 5px 6px;
-  border-radius: 3px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--cp-radius-sm);
   cursor: pointer;
-  background: transparent;
-  border-left: 2px solid transparent;
-  border-bottom: 1px solid var(--cp-border-subtle);
-  transition: background 0.1s ease, border-color 0.1s ease;
+  position: relative;
+  transition: background-color 0.1s ease;
 }
 
 .cybersec-wire-row:hover {
-  background: var(--cp-row-hover);
+  background: var(--cp-hover);
 }
 
 .cybersec-wire-row.is-active {
-  background: var(--cp-active-row);
-  border-left-color: var(--cp-active-indicator);
+  background: var(--cp-active);
 }
 
-.cybersec-hn-rank-num {
-  font-size: 0.74em;
-  font-family: var(--font-monospace);
-  color: var(--cp-text-faint);
-  min-width: 16px;
-  text-align: right;
-  line-height: 1.4;
-}
-
-.cybersec-hn-vote-box {
+.cybersec-row-left {
   display: flex;
-  align-items: center;
-  gap: 2px;
+  flex-direction: column;
+  align-items: flex-end;
+  padding-top: 2px;
+  gap: 5px;
+}
+
+.cybersec-row-score {
   font-family: var(--font-monospace);
-  line-height: 1.4;
-}
-
-.cybersec-hn-upvote {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--cp-text-muted);
-  font-size: 0.7em;
+  line-height: 1.2;
 }
 
-.cybersec-hn-score {
-  font-size: 0.74em;
-  font-weight: 700;
+.cybersec-row-score.is-critical {
+  color: var(--cp-signal-text);
 }
 
-.cybersec-hn-score.must-read {
-  color: var(--cp-highlight);
+.cybersec-unread-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--cp-text-secondary);
 }
 
-.cybersec-hn-score.high {
-  color: #d4d4d8;
-}
-
-.cybersec-hn-score.medium {
-  color: var(--cp-text-body);
-}
-
-.cybersec-hn-score.low {
-  color: var(--cp-text-muted);
+.cybersec-wire-row.is-critical .cybersec-unread-dot {
+  background: var(--cp-signal);
 }
 
 .cybersec-wire-body {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 3px;
   min-width: 0;
 }
 
-.cybersec-wire-headline {
-  display: flex;
-  align-items: baseline;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
 .cybersec-wire-title {
-  font-size: 0.82em;
-  color: var(--cp-text-title);
-  line-height: 1.35;
+  font-size: 12.5px;
+  color: var(--cp-text-primary);
+  line-height: 1.38;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
-.cybersec-wire-row:hover .cybersec-wire-title {
-  color: var(--cp-highlight);
-}
-
-.cybersec-wire-row.is-active .cybersec-wire-title {
-  font-weight: 600;
-  color: var(--cp-highlight);
-}
-
-.cybersec-hn-domain {
-  font-size: 0.7em;
-  color: var(--cp-text-faint);
-  font-family: var(--font-monospace);
+.cybersec-wire-row.is-read .cybersec-wire-title {
+  color: var(--cp-text-read);
+  font-weight: 400;
 }
 
 .cybersec-hn-subtext {
-  font-size: 0.68em;
+  font-size: 11px;
   color: var(--cp-text-muted);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-}
-
-.cybersec-hn-subtext .cybersec-hn-pipe {
-  color: var(--cp-border-focus);
-  opacity: 0.5;
-}
-
-.cybersec-hn-subtier {
-  font-weight: 600;
-}
-
-.cybersec-hn-subtier.must-read {
-  color: var(--cp-highlight);
-}
-
-.cybersec-hn-subtier.high {
-  color: #d4d4d8;
-}
-
-.cybersec-hn-reason {
-  color: var(--cp-text-faint);
+  gap: 4px 5px;
 }
 
 .cybersec-wire-action {
-  margin-left: auto;
-  opacity: 0.35;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
   transition: opacity 0.12s ease;
 }
 
-.cybersec-wire-row:hover .cybersec-wire-action {
+.cybersec-wire-row:hover .cybersec-wire-action,
+.cybersec-wire-row.is-active .cybersec-wire-action,
+.cybersec-wire-action:has(.is-saved),
+.cybersec-wire-action:has(.is-bookmarked) {
   opacity: 1;
 }
 
-.cybersec-hn-mini-btn {
-  background: transparent;
+.cybersec-pulse-container button.cybersec-hn-mini-btn {
+  background-color: transparent;
   border: 1px solid var(--cp-border);
-  border-radius: 2px;
-  padding: 0 4px;
-  font-size: 0.72em;
+  border-radius: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 12px;
   font-family: var(--font-monospace);
   color: var(--cp-text-muted);
   cursor: pointer;
-  transition: all 0.12s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.cybersec-hn-mini-btn:hover {
-  border-color: var(--cp-border-focus);
-  color: var(--cp-highlight);
-  background: var(--cp-accent-hover);
+.cybersec-pulse-container button.cybersec-hn-mini-btn:hover {
+  background-color: var(--cp-surface);
+  color: var(--cp-text-primary);
 }
 
-.cybersec-hn-mini-btn.is-saved {
-  color: var(--cp-success) !important;
-  border-color: var(--cp-success-border) !important;
-  background: var(--cp-success-bg);
-  opacity: 1 !important;
-}
-
-.theme-dark .cybersec-hn-mini-btn.is-saved {
-  color: var(--cp-success) !important;
-  border-color: var(--cp-success-border) !important;
-  background: var(--cp-success-bg);
+.cybersec-pulse-container button.cybersec-hn-mini-btn.is-saved {
+  color: var(--cp-ok);
+  background-color: var(--cp-ok-soft);
+  border-color: transparent;
 }
 
 .cybersec-wire-empty {
   text-align: center;
-  padding: 24px 8px;
-  font-size: 0.78em;
-  color: var(--cp-text-faint);
-  font-family: var(--font-monospace);
+  padding: 24px 12px;
+  font-size: 12px;
+  color: var(--cp-text-muted);
 }
 
 /* ==========================================================================
-   6. In-App Article Reader Modal (Monochrome Darkroom Style)
+   4b. Quiet Keybind Footer
+   ========================================================================== */
+.cybersec-key-footer {
+  border-top: 1px solid var(--cp-border-subtle);
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--cp-text-muted);
+  flex-shrink: 0;
+}
+
+.cybersec-key-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cybersec-key-compact > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cybersec-pulse-container button.cybersec-key-toggle {
+  background-color: transparent;
+  border: 1px solid var(--cp-border);
+  border-radius: 4px;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  font-size: 10.5px;
+  font-family: var(--font-monospace);
+  color: var(--cp-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cybersec-pulse-container button.cybersec-key-toggle:hover {
+  background-color: var(--cp-hover);
+  color: var(--cp-text-primary);
+}
+
+.cybersec-key-help-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  line-height: 1.5;
+}
+
+.cybersec-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cybersec-key-item kbd {
+  font-family: var(--font-monospace);
+  font-size: 10px;
+  color: var(--cp-text-primary);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+/* ==========================================================================
+   4c. Responsive Sidebar Adaptation (Container Queries)
+   ========================================================================== */
+@container cp (max-width: 390px) {
+  .cybersec-streak-sep,
+  .cybersec-streak-rank {
+    display: none;
+  }
+}
+
+@container cp (max-width: 315px) {
+  .cybersec-pulse-topbar {
+    padding: 9px 10px 5px;
+    gap: 6px;
+  }
+
+  .cybersec-pulse-title {
+    font-size: 13px;
+  }
+
+  .cybersec-pulse-container button.cybersec-streak-pill {
+    padding: 3px 6px;
+    font-size: 10.5px;
+  }
+
+  .cybersec-hn-subnav {
+    padding: 0 10px;
+    gap: 11px;
+  }
+
+  .cybersec-filter-area {
+    padding: 7px 10px 2px;
+  }
+
+  .cybersec-rotator-wrapper {
+    margin: 7px 10px 4px;
+  }
+
+  .cybersec-wire-header {
+    padding: 5px 12px 4px;
+  }
+
+  .cybersec-wire-list {
+    padding: 2px 6px 10px;
+  }
+}
+
+@container cp (max-width: 265px) {
+  .cybersec-pulse-topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .cybersec-filter-area {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cybersec-pulse-container select.cybersec-source-select {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+/* ==========================================================================
+   5. In-App Article Reader Modal (Clean Editorial Layout + EPSS Panel)
    ========================================================================== */
 .cybersec-reader-modal {
   max-width: 720px;
-  padding: 20px;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  border-top: 2px solid var(--cp-border-focus);
+  padding: 22px 26px;
+  font-family: var(--font-interface);
   background: var(--cp-bg);
+  color: var(--cp-text-secondary);
 }
 
 .cybersec-reader-meta-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--cp-border);
-  margin-bottom: 12px;
-  font-size: 0.75em;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
   color: var(--cp-text-muted);
 }
 
-.cybersec-reader-title {
-  font-size: 1.25em;
-  font-weight: 700;
-  line-height: 1.3;
-  margin: 0 0 12px 0;
-  color: var(--cp-text-title);
+.cybersec-reader-meta-left,
+.cybersec-reader-watch-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-.cybersec-reader-modal .cybersec-student-guidance {
+.cybersec-reader-title {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  margin: 0 0 14px 0;
+  color: var(--cp-text-primary);
+}
+
+/* Feature #4: EPSS Panel in Reader */
+.cybersec-reader-epss-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-sm);
   margin-bottom: 14px;
-  font-size: 0.8em;
+}
+
+.cybersec-reader-epss-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.cybersec-epss-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cybersec-pivot-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cybersec-pivot-link,
+.cybersec-reader-modal button.cybersec-pivot-btn {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--cp-text-secondary);
+  background-color: transparent;
+  border: 1px solid var(--cp-border);
+  border-radius: 4px;
+  padding: 2px 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.cybersec-pivot-link:hover,
+.cybersec-reader-modal button.cybersec-pivot-btn:hover {
+  background-color: var(--cp-hover);
+  color: var(--cp-text-primary);
+}
+
+.cybersec-reader-mitre-bar,
+.cybersec-reader-related {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 11.5px;
+}
+
+.cybersec-mitre-label {
+  color: var(--cp-text-muted);
+  font-weight: 500;
+}
+
+/* IOC Extraction & Defanging Panel */
+.cybersec-reader-ioc-panel {
+  display: none;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cp-border);
+}
+
+.cybersec-reader-ioc-panel.is-visible {
+  display: block;
+}
+
+.cybersec-ioc-header {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cp-text-primary);
+  margin-bottom: 8px;
+}
+
+.cybersec-ioc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cybersec-ioc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 5px 8px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-subtle);
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+.cybersec-ioc-type {
+  font-family: var(--font-monospace);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--cp-text-muted);
+  min-width: 48px;
+}
+
+.cybersec-ioc-val {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  color: var(--cp-text-primary);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cybersec-epss-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-primary);
+}
+
+.cybersec-epss-pct {
+  color: var(--cp-text-muted);
+  font-size: 11.5px;
 }
 
 .cybersec-reader-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 16px;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--cp-border);
 }
 
-.cybersec-hn-reader-btn {
-  background: var(--cp-card-bg);
-  color: var(--cp-highlight);
+.cybersec-reader-modal button.cybersec-hn-reader-btn {
+  background-color: var(--cp-signal);
+  color: var(--cp-signal-on);
   font-weight: 600;
-  padding: 5px 12px;
-  border-radius: 3px;
-  border: 1px solid var(--cp-border-focus);
+  padding: 6px 13px;
+  border-radius: var(--cp-radius-sm);
+  border: none;
   cursor: pointer;
-  font-size: 0.8em;
-  transition: all 0.12s ease;
+  font-size: 12.5px;
+  transition: background-color 0.12s ease, opacity 0.12s ease;
 }
 
-.cybersec-hn-reader-btn:hover {
-  background: var(--cp-card-hover);
-  border-color: var(--cp-highlight);
+.cybersec-reader-modal button.cybersec-hn-reader-btn:hover {
+  background-color: var(--cp-signal-hover);
 }
 
-.cybersec-hn-reader-btn.is-saved {
-  background: var(--cp-success-bg);
-  border-color: var(--cp-success-border);
-  color: var(--cp-success);
+.cybersec-reader-modal button.cybersec-hn-reader-btn.is-saved {
+  background-color: var(--cp-ok-soft);
+  color: var(--cp-ok);
 }
 
-.cybersec-hn-reader-btn-secondary {
-  background: transparent;
-  color: var(--cp-text-body);
-  padding: 5px 10px;
-  border-radius: 3px;
+.cybersec-reader-modal button.cybersec-hn-reader-btn-secondary {
+  background-color: transparent;
+  color: var(--cp-text-secondary);
+  padding: 6px 11px;
+  border-radius: var(--cp-radius-sm);
   border: 1px solid var(--cp-border);
   cursor: pointer;
-  font-size: 0.8em;
-  transition: all 0.12s ease;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.cybersec-hn-reader-btn-secondary:hover {
-  border-color: var(--cp-border-focus);
-  color: var(--cp-highlight);
-  background: var(--cp-accent-hover);
+.cybersec-reader-modal button.cybersec-hn-reader-btn-secondary:hover {
+  background-color: var(--cp-hover);
+  color: var(--cp-text-primary);
+}
+
+/* Left-Rule Analysis Note (No nested card box) */
+.cybersec-student-guidance {
+  border-left: 2px solid var(--cp-signal-border);
+  padding: 2px 0 2px 12px;
+  margin-bottom: 18px;
+  font-size: 12.5px;
+}
+
+.cybersec-guidance-head {
+  font-weight: 600;
+  color: var(--cp-text-primary);
+  margin-bottom: 3px;
+}
+
+.cybersec-guidance-body {
+  color: var(--cp-text-secondary);
+  line-height: 1.5;
+}
+
+/* Inline Highlight-to-Note Selection Bar */
+.cybersec-highlight-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+  background: var(--cp-signal-soft);
+  border: 1px solid var(--cp-signal-border);
+  border-radius: var(--cp-radius-sm);
+}
+
+.cybersec-highlight-bar.is-visible {
+  display: flex;
+}
+
+.cybersec-highlight-preview {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--cp-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.cybersec-reader-modal button.cybersec-highlight-save-btn {
+  background-color: var(--cp-signal);
+  color: var(--cp-signal-on);
+  border: none;
+  border-radius: 5px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
+}
+
+.cybersec-reader-modal button.cybersec-highlight-save-btn:hover {
+  background-color: var(--cp-signal-hover);
 }
 
 .cybersec-reader-content {
-  line-height: 1.65;
-  font-size: 0.9em;
-  color: var(--cp-text-body);
-  max-height: 60vh;
+  line-height: 1.68;
+  font-size: 14px;
+  color: var(--cp-text-secondary);
+  max-height: 56vh;
   overflow-y: auto;
-  padding-right: 6px;
+  padding-right: 8px;
+}
+
+.cybersec-reader-content h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cp-text-primary);
+  margin: 18px 0 8px;
 }
 
 .cybersec-reader-content p {
-  margin: 0 0 12px 0;
+  margin: 0 0 14px 0;
 }
 
 .cybersec-reader-content a {
-  color: var(--cp-highlight);
+  color: var(--cp-signal-text);
   text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .cybersec-reader-content pre,
 .cybersec-reader-content code {
   font-family: var(--font-monospace);
   font-size: 0.88em;
-  background: var(--cp-card-bg);
+  background: var(--cp-surface);
   border: 1px solid var(--cp-border);
-  color: var(--cp-highlight);
-  padding: 2px 4px;
-  border-radius: 2px;
+  color: var(--cp-text-primary);
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+/* ==========================================================================
+   6. Reading Streak & Academic Reader Rank Modal
+   ========================================================================== */
+.cybersec-progress-modal {
+  max-width: 560px;
+}
+
+.cybersec-progress-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.cybersec-progress-title-group {
+  min-width: 0;
+}
+
+.cybersec-progress-rank-name {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--cp-text-primary);
+  margin: 0 0 3px 0;
+}
+
+.cybersec-progress-rank-desc {
+  font-size: 12.5px;
+  color: var(--cp-text-secondary);
+  line-height: 1.4;
+}
+
+.cybersec-progress-level-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cybersec-progress-xp {
+  font-family: var(--font-monospace);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cp-signal-text);
+}
+
+.cybersec-progress-lvl {
+  font-size: 11px;
+  color: var(--cp-text-muted);
+}
+
+.cybersec-progress-bar-wrap {
+  margin-bottom: 18px;
+}
+
+.cybersec-progress-bar-track {
+  width: 100%;
+  height: 6px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.cybersec-progress-bar-fill {
+  height: 100%;
+  background: var(--cp-signal);
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+.cybersec-progress-bar-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--cp-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cybersec-progress-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.cybersec-metric-cell {
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-sm);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cybersec-metric-label {
+  font-size: 11px;
+  color: var(--cp-text-muted);
+}
+
+.cybersec-metric-val {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-primary);
+}
+
+.cybersec-metric-val.is-accent {
+  color: var(--cp-ok);
+}
+
+.cybersec-metric-sub {
+  font-size: 11px;
+  color: var(--cp-text-muted);
+  line-height: 1.3;
+}
+
+.cybersec-progress-section {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--cp-border-subtle);
+}
+
+.cybersec-progress-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cp-text-primary);
+  margin-bottom: 10px;
+}
+
+.cybersec-progress-muted {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--cp-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 28-Day Compact Activity Strip */
+.cybersec-activity-strip {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.cybersec-activity-cell {
+  aspect-ratio: 1 / 1;
+  border-radius: 4px;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-subtle);
+}
+
+.cybersec-activity-cell.lvl-1 {
+  background: color-mix(in srgb, var(--cp-signal) 34%, var(--cp-surface));
+  border-color: transparent;
+}
+
+.cybersec-activity-cell.lvl-2 {
+  background: color-mix(in srgb, var(--cp-signal) 64%, var(--cp-surface));
+  border-color: transparent;
+}
+
+.cybersec-activity-cell.lvl-3 {
+  background: var(--cp-signal);
+  border-color: transparent;
+}
+
+.cybersec-activity-cell.is-frozen {
+  background: transparent;
+  border: 1px dashed var(--cp-signal-border);
+}
+
+.cybersec-activity-cell.is-today {
+  outline: 1.5px solid var(--cp-text-primary);
+  outline-offset: 1px;
+}
+
+.cybersec-breakdown-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cp-text-primary);
+  margin-bottom: 6px;
+}
+
+.cybersec-scoring-hint {
+  font-size: 11px;
+  color: var(--cp-text-muted);
+  line-height: 1.45;
+}
+
+/* Hoverable Rank Ladder Popover (replaces long static list in modal body) */
+.cybersec-rank-hover-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  outline: none;
+}
+
+.cybersec-rank-hover-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cp-text-secondary);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: 99px;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.cybersec-rank-hover-wrap:hover .cybersec-rank-hover-trigger,
+.cybersec-rank-hover-wrap:focus-within .cybersec-rank-hover-trigger {
+  color: var(--cp-signal-text);
+  border-color: var(--cp-signal-border);
+}
+
+.cybersec-rank-hover-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cybersec-rank-hover-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.cybersec-rank-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 310px;
+  max-width: 82vw;
+  background: var(--modal-background, var(--background-primary));
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  padding: 10px;
+  z-index: 50;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s ease;
+}
+
+.cybersec-rank-hover-wrap:hover .cybersec-rank-popover,
+.cybersec-rank-hover-wrap:focus-within .cybersec-rank-popover {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.cybersec-rank-popover-head {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cp-text-primary);
+  padding: 0 4px 7px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--cp-border-subtle);
+}
+
+/* 8-Tier Academic Reader Ladder (inside Hover Popover) */
+.cybersec-rank-ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cybersec-rank-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  opacity: 0.55;
+}
+
+.cybersec-rank-row.is-reached {
+  opacity: 1;
+}
+
+.cybersec-rank-row.is-current {
+  opacity: 1;
+  background: var(--cp-signal-soft);
+}
+
+.cybersec-rank-num {
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--cp-text-muted);
+  text-align: center;
+}
+
+.cybersec-rank-row.is-current .cybersec-rank-num {
+  color: var(--cp-signal-text);
+}
+
+.cybersec-rank-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cybersec-rank-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cp-text-primary);
+}
+
+.cybersec-rank-row.is-current .cybersec-rank-title {
+  color: var(--cp-signal-text);
+}
+
+.cybersec-rank-sub {
+  font-size: 10.5px;
+  color: var(--cp-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cybersec-rank-req {
+  font-family: var(--font-monospace);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-muted);
+}
+
+/* Interactive 6-Axis Spider / Radar Chart */
+.cybersec-spider-readout {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--cp-text-muted);
+  font-variant-numeric: tabular-nums;
+  transition: color 0.12s ease;
+}
+
+.cybersec-spider-readout.is-active {
+  color: var(--cp-signal-text);
+  font-weight: 500;
+}
+
+.cybersec-spider-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+
+.cybersec-spider-svg-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cybersec-spider-svg {
+  width: 100%;
+  max-width: 268px;
+  height: auto;
+  overflow: visible;
+}
+
+.cybersec-spider-ring {
+  fill: none;
+  stroke: var(--cp-border-subtle);
+  stroke-width: 0.9;
+}
+
+.cybersec-spider-ring-outer {
+  fill: none;
+  stroke: var(--cp-border);
+  stroke-width: 1.1;
+}
+
+.cybersec-spider-spoke {
+  stroke: var(--cp-border-subtle);
+  stroke-width: 0.9;
+}
+
+.cybersec-spider-area {
+  fill: var(--cp-signal);
+  fill-opacity: 0.18;
+  stroke: var(--cp-signal);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.cybersec-spider-dot {
+  fill: var(--cp-signal);
+  stroke: var(--cp-bg-solid);
+  stroke-width: 1.5;
+  transition: r 0.12s ease;
+}
+
+.cybersec-spider-dot.is-hover {
+  r: 5.5;
+}
+
+.cybersec-spider-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  fill: var(--cp-text-secondary);
+  cursor: pointer;
+  transition: fill 0.12s ease;
+}
+
+.cybersec-spider-label.is-hover {
+  fill: var(--cp-signal-text);
+  font-weight: 600;
+}
+
+.cybersec-spider-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cybersec-spider-legend-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: var(--cp-surface);
+  border: 1px solid transparent;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.cybersec-spider-legend-row:hover,
+.cybersec-spider-legend-row.is-hover {
+  border-color: var(--cp-signal-border);
+  background: var(--cp-signal-soft);
+}
+
+.cybersec-spider-legend-name {
+  color: var(--cp-text-secondary);
+  font-weight: 500;
+}
+
+.cybersec-spider-legend-row.is-hover .cybersec-spider-legend-name {
+  color: var(--cp-text-primary);
+}
+
+.cybersec-spider-legend-val {
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-muted);
+}
+
+.cybersec-spider-legend-row.is-hover .cybersec-spider-legend-val {
+  color: var(--cp-signal-text);
+}
+
+.cybersec-progress-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cp-border-subtle);
+}
+
+@media (max-width: 520px) {
+  .cybersec-progress-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .cybersec-spider-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .cybersec-progress-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
