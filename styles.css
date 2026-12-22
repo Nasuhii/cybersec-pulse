@@ -453,7 +453,7 @@
 /* Compact Native Source Dropdown */
 .cybersec-pulse-container select.cybersec-source-select {
   flex: 0 0 auto;
-  max-width: 122px;
+  max-width: 152px;
   height: 28px;
   padding: 0 24px 0 8px;
   margin: 0;
@@ -1446,6 +1446,12 @@ a.cybersec-mitre-token:hover {
   color: var(--cp-text-primary);
 }
 
+.cybersec-reader-modal button.cybersec-hn-reader-btn-secondary.is-saved {
+  background-color: var(--cp-ok-soft);
+  color: var(--cp-ok);
+  border-color: transparent;
+}
+
 /* Left-Rule Analysis Note (No nested card box) */
 .cybersec-student-guidance {
   border-left: 2px solid var(--cp-signal-border);
@@ -1597,11 +1603,6 @@ a.cybersec-mitre-token:hover {
   color: var(--cp-signal-text);
 }
 
-.cybersec-progress-lvl {
-  font-size: 11px;
-  color: var(--cp-text-muted);
-}
-
 .cybersec-progress-bar-wrap {
   margin-bottom: 18px;
 }
@@ -1733,17 +1734,6 @@ a.cybersec-mitre-token:hover {
 .cybersec-activity-cell.is-today {
   outline: 1.5px solid var(--cp-text-primary);
   outline-offset: 1px;
-}
-
-.cybersec-breakdown-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--cp-text-primary);
-  margin-bottom: 6px;
 }
 
 .cybersec-scoring-hint {

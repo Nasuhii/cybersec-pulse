@@ -12,6 +12,147 @@ const {
 } = require('obsidian');
 
 const VIEW_TYPE_CYBERSEC = 'cybersec-pulse-view';
+const MAX_PDF_BYTES = 50 * 1024 * 1024; // 50 MB PDF safety cap
+const MAX_FEED_TEXT_BYTES = 4 * 1024 * 1024; // 4 MB RSS/Atom XML safety cap
+const MAX_HTML_TEXT_BYTES = 2 * 1024 * 1024; // 2 MB article HTML safety cap
+const MAX_EPSS_CACHE_ENTRIES = 2000;
+const EPSS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+
+function sanitizeHexColor(val, fallback) {
+  const s = String(val || '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback;
+}
+
+function isPrivateOrLocalHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h) return true;
+  if (
+    h === 'localhost' ||
+    h === '::1' ||
+    h === '::' ||
+    h === '0.0.0.0' ||
+    h.startsWith('::ffff:') ||
+    h.endsWith('.local') ||
+    h.endsWith('.internal')
+  ) {
+    return true;
+  }
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  if (h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80:')) return true;
+  return false;
+}
+
+function sanitizeExternalUrl(raw, options = {}) {
+  const { requireHttps = false, allowPrivate = false } = options;
+  if (!raw || typeof raw !== 'string') return '';
+  try {
+    const parsed = new URL(raw.trim());
+    const allowedProtocols = requireHttps ? ['https:'] : ['https:', 'http:'];
+    if (!allowedProtocols.includes(parsed.protocol)) return '';
+    if (!allowPrivate && isPrivateOrLocalHost(parsed.hostname)) return '';
+    return parsed.href;
+  } catch (e) {
+    return '';
+  }
+}
+
+function openSafeExternalUrl(raw) {
+  const safe = sanitizeExternalUrl(raw);
+  if (!safe) {
+    new Notice('CyberSec Pulse: Blocked unsafe or invalid external URL.');
+    return false;
+  }
+  window.open(safe, '_blank', 'noopener,noreferrer');
+  return true;
+}
+
+function sanitizeSafeFilename(raw, maxLen = 70, fallback = 'Untitled') {
+  const cleaned = String(raw || '')
+    .replace(/[\x00-\x1f\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .substring(0, maxLen)
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  if (!cleaned || cleaned === '.' || cleaned === '..') return fallback;
+  return cleaned;
+}
+
+function getArticleNotePath(plugin, article) {
+  const safeTitle = sanitizeSafeFilename(article?.title, 70, 'Untitled');
+  const folderPath = normalizePath(plugin.settings.saveFolder || 'CyberSec Pulse/Intel');
+  return normalizePath(`${folderPath}/${safeTitle}.md`);
+}
+
+function yamlQuote(val) {
+  return JSON.stringify(String(val ?? '').replace(/[\r\n]+/g, ' ').trim());
+}
+
+function formatSafeMarkdownLink(label, rawUrl, escapePipes = false) {
+  let cleanLabel = String(label || 'Link')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[\[\]]/g, '')
+    .trim();
+  if (escapePipes) cleanLabel = cleanLabel.replace(/\|/g, '\\|');
+  const safeUrl = sanitizeExternalUrl(rawUrl);
+  if (!safeUrl) return cleanLabel;
+  const escapedUrl = safeUrl.replace(/\)/g, '%29');
+  return `[${cleanLabel}](${escapedUrl})`;
+}
+
+function sanitizeScrapedArticleDom(articleNode, baseUrl) {
+  if (!articleNode) return;
+  articleNode
+    .querySelectorAll(
+      'script, style, iframe, frame, frameset, object, embed, applet, form, input, button, textarea, select, meta, link, base, svg, math, audio, video, source, picture, nav, header, footer, noscript, .advertisement, .sidebar'
+    )
+    .forEach(el => el.remove());
+
+  articleNode.querySelectorAll('a').forEach(a => {
+    const rawHref = a.getAttribute('href') || '';
+    let resolved = '';
+    try {
+      resolved = rawHref ? new URL(rawHref, baseUrl || undefined).href : '';
+    } catch (e) {
+      resolved = '';
+    }
+    const safeHref = sanitizeExternalUrl(resolved);
+    if (safeHref) {
+      a.setAttribute('href', safeHref);
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    } else {
+      a.removeAttribute('href');
+    }
+  });
+
+  articleNode.querySelectorAll('img').forEach(img => {
+    img.removeAttribute('srcset');
+    const rawSrc = img.getAttribute('src') || '';
+    let resolved = '';
+    try {
+      resolved = rawSrc ? new URL(rawSrc, baseUrl || undefined).href : '';
+    } catch (e) {
+      resolved = '';
+    }
+    const safeImg = sanitizeExternalUrl(resolved, { requireHttps: true });
+    if (safeImg) {
+      img.setAttribute('src', safeImg);
+      img.setAttribute('referrerpolicy', 'no-referrer');
+      img.setAttribute('loading', 'lazy');
+    } else {
+      img.remove();
+    }
+  });
+}
 
 async function ensureFolderExists(app, folderPath) {
   const normalized = normalizePath(folderPath || '');
@@ -21,13 +162,21 @@ async function ensureFolderExists(app, folderPath) {
   for (const part of parts) {
     current = current ? `${current}/${part}` : part;
     if (!app.vault.getAbstractFileByPath(current)) {
-      await app.vault.createFolder(current);
+      try {
+        await app.vault.createFolder(current);
+      } catch (err) {
+        // Ignore race when another concurrent operation created the folder first
+        if (!app.vault.getAbstractFileByPath(current)) {
+          throw err;
+        }
+      }
     }
   }
 }
 
 const DEFAULT_SETTINGS = {
   saveFolder: 'CyberSec Pulse/Intel',
+  papersFolder: 'CyberSec Pulse/Papers',
   dailyNotesFolder: 'Daily Notes',
   briefingFolder: 'CyberSec Pulse/Briefings',
   themeMode: 'obsidian',
@@ -177,7 +326,7 @@ function applyThemeToElement(el, settings) {
   }
 
   if (presetKey === 'custom') {
-    const sig = settings.customSignalColor || '#ef4444';
+    const sig = sanitizeHexColor(settings.customSignalColor, '#ef4444');
     el.style.setProperty('--cp-signal', sig);
     el.style.setProperty('--cp-signal-hover', sig);
     el.style.setProperty('--cp-signal-text', sig);
@@ -185,8 +334,8 @@ function applyThemeToElement(el, settings) {
     el.style.setProperty('--cp-signal-soft', hexToRgba(sig, 0.14));
     el.style.setProperty('--cp-signal-border', hexToRgba(sig, 0.34));
 
-    const watch = settings.customWatchColor || '#60a5fa';
-    const ok = settings.customOkColor || '#34d399';
+    const watch = sanitizeHexColor(settings.customWatchColor, '#60a5fa');
+    const ok = sanitizeHexColor(settings.customOkColor, '#34d399');
     el.style.setProperty('--cp-watch', watch);
     el.style.setProperty('--cp-watch-soft', hexToRgba(watch, 0.14));
     el.style.setProperty('--cp-ok', ok);
@@ -261,8 +410,19 @@ function extractIOCs(text) {
 
   const normalized = text.replace(/\[\.\]/g, '.').replace(/hxxps?:\/\//gi, 'http://');
 
-  const rawIps = normalized.match(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g) || [];
-  const ips = [...new Set(rawIps.filter(ip => !isPrivateOrInvalidIP(ip)))].slice(0, 8);
+  // Filter out software version strings like "v2.4.58.1" or "version 1.2.3.4"
+  const rawIps = [];
+  const ipRegex = /(?:^|[^a-zA-Z0-9._-])((?:\d{1,3}\.){3}\d{1,3})(?=$|[^a-zA-Z0-9._-])/g;
+  let m;
+  while ((m = ipRegex.exec(normalized)) !== null) {
+    const ip = m[1];
+    const before = normalized.slice(Math.max(0, m.index - 18), m.index + 1).toLowerCase();
+    if (/(?:version|ver\.?|release|build|kernel|cve-|v)\s*$/i.test(before)) continue;
+    const firstOctet = Number(ip.split('.')[0]);
+    if (firstOctet < 10 && !text.includes(ip.replace(/\./g, '[.]'))) continue;
+    if (!isPrivateOrInvalidIP(ip)) rawIps.push(ip);
+  }
+  const ips = [...new Set(rawIps)].slice(0, 8);
 
   const sha256 = normalized.match(/\b[a-fA-F0-9]{64}\b/g) || [];
   const md5 = normalized.match(/\b[a-fA-F0-9]{32}\b/g) || [];
@@ -284,14 +444,15 @@ function clusterArticlesByCVE(articles) {
   const sorted = [...articles].sort((a, b) => (b.studentRank?.score || 0) - (a.studentRank?.score || 0));
 
   for (const art of sorted) {
-    const primaryCve = Array.isArray(art.cves) && art.cves.length > 0 ? art.cves[0].toUpperCase() : null;
+    const safeCves = Array.isArray(art.cves) ? [...art.cves] : [];
+    const primaryCve = safeCves.length > 0 ? String(safeCves[0]).toUpperCase() : null;
     if (!primaryCve) {
-      result.push(Object.assign({}, art, { relatedSources: [] }));
+      result.push(Object.assign({}, art, { cves: safeCves, relatedSources: [] }));
       continue;
     }
 
     if (!cveMap.has(primaryCve)) {
-      const lead = Object.assign({}, art, { relatedSources: [] });
+      const lead = Object.assign({}, art, { cves: safeCves, relatedSources: [] });
       cveMap.set(primaryCve, lead);
       result.push(lead);
     } else {
@@ -303,12 +464,9 @@ function clusterArticlesByCVE(articles) {
           link: art.link,
           date: art.date
         });
-        // Merge any additional CVEs
-        if (Array.isArray(art.cves)) {
-          art.cves.forEach(c => {
-            if (!lead.cves.includes(c)) lead.cves.push(c);
-          });
-        }
+        safeCves.forEach(c => {
+          if (!lead.cves.includes(c)) lead.cves.push(c);
+        });
       }
     }
   }
@@ -316,8 +474,26 @@ function clusterArticlesByCVE(articles) {
   return result;
 }
 
-// In-memory cache for FIRST.org EPSS scores: cve -> { epss, percentile, date }
+// In-memory cache for FIRST.org EPSS scores: cve -> { record, fetchedAt }
 const EPSS_CACHE = new Map();
+
+function getCachedEpssRecord(cveKey) {
+  const entry = EPSS_CACHE.get(cveKey);
+  if (!entry) return undefined;
+  if (Date.now() - entry.fetchedAt > EPSS_CACHE_TTL_MS) {
+    EPSS_CACHE.delete(cveKey);
+    return undefined;
+  }
+  return entry.record;
+}
+
+function setCachedEpssRecord(cveKey, record) {
+  if (EPSS_CACHE.size >= MAX_EPSS_CACHE_ENTRIES) {
+    const oldestKey = EPSS_CACHE.keys().next().value;
+    if (oldestKey !== undefined) EPSS_CACHE.delete(oldestKey);
+  }
+  EPSS_CACHE.set(cveKey, { record, fetchedAt: Date.now() });
+}
 
 function getLocalDateStr(dateObj = new Date()) {
   const y = dateObj.getFullYear();
@@ -407,13 +583,14 @@ function parseCustomFeeds(raw) {
       url = line;
       name = extractDomain(url) || `Custom RSS ${idx + 1}`;
     }
-    if (/^https?:\/\//i.test(url)) {
+    const safeUrl = sanitizeExternalUrl(url);
+    if (safeUrl) {
       parsed.push({
         id: `custom-${idx}`,
-        name: name || extractDomain(url) || `Custom RSS ${idx + 1}`,
-        code: (name || extractDomain(url) || 'rss').toLowerCase().slice(0, 14),
+        name: name || extractDomain(safeUrl) || `Custom RSS ${idx + 1}`,
+        code: (name || extractDomain(safeUrl) || 'rss').toLowerCase().slice(0, 14),
         type: 'rss',
-        url,
+        url: safeUrl,
         isCustom: true
       });
     }
@@ -424,7 +601,7 @@ function parseCustomFeeds(raw) {
 async function fetchEpssBatch(cves) {
   if (!Array.isArray(cves) || cves.length === 0) return;
   const uncached = [...new Set(cves.map(c => String(c).toUpperCase()))]
-    .filter(c => /^CVE-\d{4}-\d{4,7}$/.test(c) && !EPSS_CACHE.has(c));
+    .filter(c => /^CVE-\d{4}-\d{4,7}$/.test(c) && getCachedEpssRecord(c) === undefined);
   if (uncached.length === 0) return;
 
   const chunkSize = 25;
@@ -439,15 +616,14 @@ async function fetchEpssBatch(cves) {
         if (!entry || !entry.cve) return;
         const key = String(entry.cve).toUpperCase();
         seen.add(key);
-        EPSS_CACHE.set(key, {
+        setCachedEpssRecord(key, {
           epss: Math.round(parseFloat(entry.epss) * 1000) / 10, // 0.0 - 100.0
           percentile: Math.round(parseFloat(entry.percentile) * 1000) / 10,
           date: entry.date || ''
         });
       });
-      // Mark queried CVEs with no EPSS record as null so we don't re-query endlessly
       chunk.forEach(c => {
-        if (!seen.has(c)) EPSS_CACHE.set(c, null);
+        if (!seen.has(c)) setCachedEpssRecord(c, null);
       });
     } catch (err) {
       console.warn('[CyberSec Pulse] EPSS fetch failed:', err);
@@ -459,7 +635,7 @@ function getArticleMaxEpss(article) {
   if (!article || !Array.isArray(article.cves) || article.cves.length === 0) return null;
   let best = null;
   for (const cve of article.cves) {
-    const rec = EPSS_CACHE.get(String(cve).toUpperCase());
+    const rec = getCachedEpssRecord(String(cve).toUpperCase());
     if (rec && (best === null || rec.epss > best.epss)) {
       best = { cve: String(cve).toUpperCase(), ...rec };
     }
@@ -501,42 +677,50 @@ const FEEDS = [
     name: 'r/netsec',
     code: 'netsec',
     type: 'rss',
-    url: 'https://www.reddit.com/r/netsec/.rss'
+    url: 'https://www.reddit.com/r/netsec/.rss',
+    fallbackUrl: 'https://krebsonsecurity.com/feed/',
+    fallbackName: 'Krebs on Security'
   },
   {
     id: 'usom',
     name: 'USOM',
     code: 'usom',
     type: 'rss',
-    url: 'https://www.usom.gov.tr/rss/tehdit.rss'
+    url: 'https://www.usom.gov.tr/rss/tehdit.rss',
+    fallbackUrl: 'https://www.cisa.gov/cybersecurity-advisories/all.xml',
+    fallbackName: 'CISA Advisories'
   },
   {
     id: 'arxiv',
     name: 'arXiv cs.CR',
     code: 'arxiv',
     type: 'arxiv',
-    url: 'https://rss.arxiv.org/rss/cs.CR'
+    url: 'https://rss.arxiv.org/rss/cs.CR',
+    apiUrl: 'https://export.arxiv.org/api/query?search_query=cat:cs.CR&sortBy=submittedDate&sortOrder=descending&max_results=15'
   },
   {
     id: 'arxiv-ai',
     name: 'arXiv cs.AI',
     code: 'arxiv-ai',
     type: 'arxiv',
-    url: 'https://rss.arxiv.org/rss/cs.AI'
+    url: 'https://rss.arxiv.org/rss/cs.AI',
+    apiUrl: 'https://export.arxiv.org/api/query?search_query=cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=15'
   },
   {
     id: 'arxiv-ni',
     name: 'arXiv cs.NI',
     code: 'arxiv-ni',
     type: 'arxiv',
-    url: 'https://rss.arxiv.org/rss/cs.NI'
+    url: 'https://rss.arxiv.org/rss/cs.NI',
+    apiUrl: 'https://export.arxiv.org/api/query?search_query=cat:cs.NI&sortBy=submittedDate&sortOrder=descending&max_results=15'
   },
   {
     id: 'arxiv-lg',
     name: 'arXiv cs.LG',
     code: 'arxiv-lg',
     type: 'arxiv',
-    url: 'https://rss.arxiv.org/rss/cs.LG'
+    url: 'https://rss.arxiv.org/rss/cs.LG',
+    apiUrl: 'https://export.arxiv.org/api/query?search_query=cat:cs.LG&sortBy=submittedDate&sortOrder=descending&max_results=15'
   }
 ];
 
@@ -827,13 +1011,15 @@ function calculateStudentRank(article, watchlist = []) {
     reasons.push('PortSwigger: Advanced web vulnerability research');
     tags.push('Web Pentest');
   } else if (sourceId === 'netsec') {
+    const srcLabel = article.source || 'r/netsec';
     score += 1.6;
-    reasons.push('r/netsec: Deep technical writeup & PoC');
-    tags.push('NetSec');
+    reasons.push(`${srcLabel}: Deep technical writeup & investigation`);
+    tags.push(srcLabel);
   } else if (sourceId === 'usom') {
-    score += 1.4;
-    reasons.push('USOM: National CERT threat advisory');
-    tags.push('USOM');
+    const srcLabel = article.source || 'USOM';
+    score += 1.5;
+    reasons.push(`${srcLabel}: Official CERT threat advisory`);
+    tags.push(srcLabel);
   } else if (article.isCustom) {
     score += 1.0;
     reasons.push(`Custom RSS feed (${article.source})`);
@@ -1117,89 +1303,98 @@ class CyberSecPulsePlugin extends Plugin {
     );
   }
 
+  onunload() {
+    EPSS_CACHE.clear();
+  }
+
+  enqueueSaveData() {
+    this._saveQueue = (this._saveQueue || Promise.resolve())
+      .then(() => this.saveData(this.settings))
+      .catch(err => console.error('[CyberSec Pulse] Persist error:', err));
+    return this._saveQueue;
+  }
+
   async autoFetchAndSaveAll(isAuto = false) {
     try {
       const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
       if (leaves.length > 0 && leaves[0].view) {
         await leaves[0].view.fetchAllFeeds();
       } else {
-        // Run background fetch when sidebar panel is not open
+        // Run batched parallel background fetch when sidebar panel is not open
         const articles = [];
         const watchlist = this.getWatchlist();
-        const activeFeeds = [...FEEDS, ...this.getCustomFeeds()];
-        for (const feed of activeFeeds) {
-          if (!feed.isCustom && !this.isFeedEnabled(feed.id)) continue;
-          try {
-            if (feed.type === 'json' && feed.id === 'cisa') {
-              const res = await requestUrl({ url: feed.url });
-              const data = res.json;
-              if (data && data.vulnerabilities) {
-                const items = data.vulnerabilities.slice(-this.settings.maxItemsPerFeed).reverse();
-                items.forEach(v => {
-                  const art = {
-                    id: v.cveID,
-                    title: `${v.cveID}: ${v.vulnerabilityName || v.shortDescription.substring(0, 70)}`,
-                    description: v.shortDescription + (v.requiredAction ? ` (Action: ${v.requiredAction})` : ''),
-                    link: `https://nvd.nist.gov/vuln/detail/${v.cveID}`,
-                    source: feed.name,
-                    sourceId: feed.id,
-                    sourceCode: feed.code,
-                    date: v.dateAdded,
-                    cves: [v.cveID]
-                  };
-                  art.studentRank = calculateStudentRank(art, watchlist);
-                  articles.push(art);
-                });
-              }
-            } else if (feed.type === 'rss') {
-              const res = await requestUrl({ url: feed.url });
-              const parser = new DOMParser();
-              const xml = parser.parseFromString(res.text, 'text/xml');
-              const itemNodes = xml.querySelectorAll('item, entry');
-              const limit = Math.min(itemNodes.length, this.settings.maxItemsPerFeed);
-              for (let i = 0; i < limit; i++) {
-                const node = itemNodes[i];
-                const title = node.querySelector('title')?.textContent?.trim() || 'Untitled';
-                let link = node.querySelector('link')?.textContent?.trim() || '';
-                if (!link && node.querySelector('link')?.getAttribute('href')) {
-                  link = node.querySelector('link').getAttribute('href');
+        const activeFeeds = [...FEEDS, ...this.getCustomFeeds()].filter(
+          feed => feed.isCustom || this.isFeedEnabled(feed.id)
+        );
+        const BATCH_SIZE = 6;
+        for (let i = 0; i < activeFeeds.length; i += BATCH_SIZE) {
+          const batch = activeFeeds.slice(i, i + BATCH_SIZE);
+          const settled = await Promise.allSettled(
+            batch.map(async (feed) => {
+              if (feed.type === 'json' && feed.id === 'cisa') {
+                const res = await requestUrl({ url: feed.url });
+                const data = res.json;
+                if (data && data.vulnerabilities) {
+                  const items = [...data.vulnerabilities]
+                    .sort((a, b) => String(b.dateAdded || '').localeCompare(String(a.dateAdded || '')))
+                    .slice(0, this.settings.maxItemsPerFeed || 15);
+                  return items.map(v => {
+                    const art = {
+                      id: v.cveID,
+                      title: `${v.cveID}: ${v.vulnerabilityName || v.shortDescription.substring(0, 70)}`,
+                      description: v.shortDescription + (v.requiredAction ? ` (Action: ${v.requiredAction})` : ''),
+                      link: `https://nvd.nist.gov/vuln/detail/${v.cveID}`,
+                      source: feed.name,
+                      sourceId: feed.id,
+                      sourceCode: feed.code,
+                      date: v.dateAdded,
+                      cves: [v.cveID]
+                    };
+                    art.studentRank = calculateStudentRank(art, watchlist);
+                    return art;
+                  });
                 }
-                const rawDesc = node.querySelector('description, summary, content')?.textContent?.trim() || '';
-                const cleanDesc = sanitizeSnippet(rawDesc, 180);
-                const pubDate = node.querySelector('pubDate, updated, dc\\:date')?.textContent?.trim() || new Date().toISOString();
-                const cveMatches = (title + ' ' + rawDesc).match(/CVE-\d{4}-\d{4,7}/gi) || [];
-                const uniqueCVEs = [...new Set(cveMatches.map(c => c.toUpperCase()))];
-                const art = {
-                  id: link || title,
-                  title,
-                  description: cleanDesc,
-                  link,
-                  source: feed.name,
-                  sourceId: feed.id,
-                  sourceCode: feed.code,
-                  isCustom: Boolean(feed.isCustom),
-                  date: pubDate,
-                  cves: uniqueCVEs
-                };
-                art.studentRank = calculateStudentRank(art, watchlist);
-                articles.push(art);
+                return [];
+              } else if (feed.type === 'arxiv') {
+                return await fetchAndParseArxivFeed(feed, this.settings.maxItemsPerFeed || 15, watchlist);
+              } else if (feed.type === 'rss') {
+                return await fetchAndParseRssFeed(feed, this.settings.maxItemsPerFeed || 15, watchlist);
               }
+              return [];
+            })
+          );
+          settled.forEach((result, idx) => {
+            if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+              articles.push(...result.value);
+            } else if (result.status === 'rejected') {
+              console.warn(`[CyberSec Pulse] ${batch[idx].name} background fetch failed:`, result.reason);
             }
-          } catch (e) {
-            console.warn(`[CyberSec Pulse] ${feed.name} background fetch failed:`, e);
-          }
+          });
         }
 
-        // Sort by Student Rank descending
-        articles.sort((a, b) => (b.studentRank?.score || 0) - (a.studentRank?.score || 0));
+        if (articles.length > 0) {
+          await this.saveArticleCache(articles);
+        }
+
+        // Apply mute filter and qualify candidates BEFORE applying autoSaveLimit
+        const muteList = this.getMuteList();
+        const qualified = articles
+          .filter(a => {
+            if (muteList.length > 0) {
+              const hay = `${a.title || ''} ${a.description || ''}`.toLowerCase();
+              if (muteList.some(kw => hay.includes(kw.toLowerCase()))) return false;
+            }
+            if (this.settings.autoSaveOnlyCVE && (!Array.isArray(a.cves) || a.cves.length === 0)) return false;
+            if (this.settings.autoSaveMinRank && (a.studentRank?.score || 0) < this.settings.autoSaveMinRank) return false;
+            return true;
+          })
+          .sort((a, b) => (b.studentRank?.score || 0) - (a.studentRank?.score || 0));
 
         const limit = this.settings.autoSaveLimit || 10;
         let savedCount = 0;
-        for (const article of articles.slice(0, limit)) {
-          if (this.settings.autoSaveOnlyCVE && (!article.cves || article.cves.length === 0)) continue;
-          if (this.settings.autoSaveMinRank && article.studentRank?.score < this.settings.autoSaveMinRank) continue;
-          const saved = await saveArticleAsNote(this.app, this, article, true);
-          if (saved) savedCount++;
+        for (const article of qualified.slice(0, limit)) {
+          const res = await saveArticleAsNote(this.app, this, article, true);
+          if (res && res.success && !res.alreadyExists) savedCount++;
         }
         if (savedCount > 0) {
           new Notice(`CyberSec Pulse: Auto-clipped ${savedCount} new threat notes.`);
@@ -1292,7 +1487,7 @@ class CyberSecPulsePlugin extends Plugin {
         const cveStr = a.cves && a.cves.length > 0 ? ` · \`${a.cves[0]}\`` : '';
         const epssStr = epss ? ` (EPSS ${epss.epss}%)` : '';
         const mitreStr = rank.mitre && rank.mitre.length > 0 ? ` · ${rank.mitre.slice(0, 2).map(m => `\`${m.id}\``).join(' ')}` : '';
-        return `- **[${rank.score.toFixed(1)}]** [${a.title}](${a.link}) — *${a.source}*${cveStr}${epssStr}${mitreStr}`;
+        return `- **[${rank.score.toFixed(1)}]** ${formatSafeMarkdownLink(a.title, a.link)} — *${a.source}*${cveStr}${epssStr}${mitreStr}`;
       };
 
       const lines = [
@@ -1395,14 +1590,36 @@ class CyberSecPulsePlugin extends Plugin {
       }
       added = true;
     }
-    await this.saveData(this.settings);
+    await this.enqueueSaveData();
     this.refreshOpenViews();
     return added;
   }
 
   async saveArticleCache(articles) {
     if (!Array.isArray(articles) || articles.length === 0) return;
-    const slim = articles.slice(0, 150).map(a => ({
+    // Round-robin pick across sources so every enabled feed stays represented in offline cache
+    const bySource = new Map();
+    articles.forEach(a => {
+      const sid = a.sourceId || a.source || 'other';
+      if (!bySource.has(sid)) bySource.set(sid, []);
+      bySource.get(sid).push(a);
+    });
+    const balanced = [];
+    const MAX_CACHE = 400;
+    let layer = 0;
+    while (balanced.length < MAX_CACHE) {
+      let addedAny = false;
+      for (const bucket of bySource.values()) {
+        if (layer < bucket.length) {
+          balanced.push(bucket[layer]);
+          addedAny = true;
+          if (balanced.length >= MAX_CACHE) break;
+        }
+      }
+      if (!addedAny) break;
+      layer++;
+    }
+    const slim = balanced.map(a => ({
       id: a.id || this.getArticleKey(a),
       arxivId: a.arxivId || '',
       title: a.title || '',
@@ -1423,7 +1640,7 @@ class CyberSecPulsePlugin extends Plugin {
     }));
     this.settings.cachedArticles = slim;
     this.settings.lastFetchedAt = Date.now();
-    await this.saveData(this.settings);
+    await this.enqueueSaveData();
   }
 
   getCachedArticles() {
@@ -1457,9 +1674,9 @@ class CyberSecPulsePlugin extends Plugin {
 
       let updated;
       if (/^##\s+Key Highlights\b/m.test(content)) {
-        updated = content.replace(/(^##\s+Key Highlights[^\n]*\n)/m, `$1\n${quoteBlock}\n`);
+        updated = content.replace(/(^##\s+Key Highlights[^\n]*\n)/m, (_, m) => `${m}\n${quoteBlock}\n`);
       } else if (/^##\s+Anki Flashcard\b/m.test(content)) {
-        updated = content.replace(/(^##\s+Anki Flashcard\b)/m, `## Key Highlights\n\n${quoteBlock}\n\n---\n\n$1`);
+        updated = content.replace(/(^##\s+Anki Flashcard\b)/m, (_, m) => `## Key Highlights\n\n${quoteBlock}\n\n---\n\n${m}`);
       } else {
         updated = `${content.trimEnd()}\n\n## Key Highlights\n\n${quoteBlock}\n`;
       }
@@ -1471,8 +1688,11 @@ class CyberSecPulsePlugin extends Plugin {
       const artKey = this.getArticleKey(article);
       const prevRank = getRankForXp(stats.xp).current.level;
       stats.totalHighlights += 1;
-      const artCount = stats.highlightCountsByArticle[artKey] || 0;
-      if (artCount < XP_RULES.maxHighlightsPerArticle) {
+      const isSafeKey = artKey && artKey !== '__proto__' && artKey !== 'constructor' && artKey !== 'prototype';
+      const artCount = (isSafeKey && Object.prototype.hasOwnProperty.call(stats.highlightCountsByArticle, artKey))
+        ? Number(stats.highlightCountsByArticle[artKey]) || 0
+        : 0;
+      if (isSafeKey && artCount < XP_RULES.maxHighlightsPerArticle) {
         stats.xp += XP_RULES.highlightSaved;
         stats.highlightCountsByArticle[artKey] = artCount + 1;
       }
@@ -1481,7 +1701,7 @@ class CyberSecPulsePlugin extends Plugin {
         hKeys.slice(0, hKeys.length - 500).forEach(k => delete stats.highlightCountsByArticle[k]);
       }
 
-      await this.saveData(this.settings);
+      await this.enqueueSaveData();
       const newRank = getRankForXp(stats.xp);
       new Notice('CyberSec Pulse: Highlight appended to note.');
       if (newRank.current.level > prevRank) {
@@ -1543,13 +1763,12 @@ class CyberSecPulsePlugin extends Plugin {
         const epss = getArticleMaxEpss(a);
         const cve = a.cves && a.cves.length > 0 ? `\`${a.cves[0]}\`` : '—';
         const epssStr = epss ? `${epss.epss}%` : '—';
-        const safeTitle = String(a.title || '').replace(/\|/g, '\\|');
-        return `| **${r.score.toFixed(1)}** | ${cve} | ${epssStr} | ${a.source} | [${safeTitle}](${a.link}) |`;
+        return `| **${r.score.toFixed(1)}** | ${cve} | ${epssStr} | ${a.source} | ${formatSafeMarkdownLink(a.title, a.link, true)} |`;
       };
 
       const formatBullet = (a) => {
         const r = a.studentRank || calculateStudentRank(a, watchlist);
-        return `- **[${r.score.toFixed(1)}]** [${a.title}](${a.link}) — *${a.source}*`;
+        return `- **[${r.score.toFixed(1)}]** ${formatSafeMarkdownLink(a.title, a.link)} — *${a.source}*`;
       };
 
       const lines = [
@@ -1714,7 +1933,7 @@ class CyberSecPulsePlugin extends Plugin {
     stats.xp += XP_RULES.noteSaved;
 
     const nextRankInfo = getRankForXp(stats.xp);
-    await this.saveData(this.settings);
+    await this.enqueueSaveData();
     if (nextRankInfo.current.level > prevRank) {
       new Notice(`CyberSec Pulse: Rank up — ${nextRankInfo.current.title} (${stats.xp} pts)`);
     }
@@ -1774,7 +1993,7 @@ class CyberSecPulsePlugin extends Plugin {
         if (stats.xpReadKeys.length > 1500) {
           stats.xpReadKeys = stats.xpReadKeys.slice(-1500);
         }
-        const isPaper = Boolean(article && (article.isPaper || article.sourceId === 'arxiv' || article.sourceId === 'papers'));
+        const isPaper = Boolean(article && (article.isPaper || String(article.sourceId || '').startsWith('arxiv') || article.sourceId === 'papers'));
         if (isPaper) {
           stats.totalPapersRead += 1;
           stats.xp += XP_RULES.paperRead;
@@ -1832,7 +2051,7 @@ class CyberSecPulsePlugin extends Plugin {
       logKeys.slice(0, logKeys.length - 365).forEach(k => delete this.settings.dailyReadLog[k]);
     }
 
-    await this.saveData(this.settings);
+    await this.enqueueSaveData();
 
     if (freezeUsedToday) {
       new Notice('CyberSec Pulse: 1 Streak Freeze applied — your reading streak continues.');
@@ -1847,7 +2066,8 @@ class CyberSecPulsePlugin extends Plugin {
       new Notice(`CyberSec Pulse: Rank up — ${newRankInfo.current.title} (${stats.xp} pts)`);
     }
 
-    if (isRead && this.settings.autoCheckDailyNote !== false && prevTodayCount === 0) {
+    if (isRead && this.settings.autoCheckDailyNote !== false && prevTodayCount === 0 && this._lastDailySyncedDate !== today) {
+      this._lastDailySyncedDate = today;
       await this.syncDailyNoteCheckbox();
     }
 
@@ -1856,7 +2076,7 @@ class CyberSecPulsePlugin extends Plugin {
 
   async syncDailyNoteCheckbox() {
     try {
-      const folder = (this.settings.dailyNotesFolder || 'Daily_Notes').replace(/\/+$/, '');
+      const folder = (this.settings.dailyNotesFolder || 'Daily Notes').replace(/\/+$/, '');
       const today = getLocalDateStr();
       const notePath = normalizePath(`${folder}/${today}.md`);
       const file = this.app.vault.getAbstractFileByPath(notePath);
@@ -1907,9 +2127,17 @@ class CyberSecPulsePlugin extends Plugin {
   async loadSettings() {
     const saved = (await this.loadData()) || {};
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
-    this.settings.readingStats = saved.readingStats
-      ? Object.assign({}, saved.readingStats)
-      : {};
+    const defaultStats = DEFAULT_SETTINGS.readingStats;
+    const savedStats = saved.readingStats && typeof saved.readingStats === 'object' ? saved.readingStats : {};
+    this.settings.readingStats = Object.assign({}, defaultStats, savedStats, {
+      highlightCountsByArticle: Object.assign({}, savedStats.highlightCountsByArticle || {}),
+      frozenDates: Array.isArray(savedStats.frozenDates) ? [...savedStats.frozenDates] : [],
+      freezeAwardDates: Array.isArray(savedStats.freezeAwardDates) ? [...savedStats.freezeAwardDates] : [],
+      xpReadKeys: Array.isArray(savedStats.xpReadKeys) ? [...savedStats.xpReadKeys] : [],
+      xpSavedKeys: Array.isArray(savedStats.xpSavedKeys) ? [...savedStats.xpSavedKeys] : [],
+      dailyNewsXpCount: Object.assign({}, savedStats.dailyNewsXpCount || {}),
+      dailyBonusDates: Array.isArray(savedStats.dailyBonusDates) ? [...savedStats.dailyBonusDates] : []
+    });
     if (!Array.isArray(this.settings.readIds)) this.settings.readIds = [];
     if (!Array.isArray(this.settings.bookmarkedArticles)) this.settings.bookmarkedArticles = [];
     if (!Array.isArray(this.settings.cachedArticles)) this.settings.cachedArticles = [];
@@ -1936,7 +2164,7 @@ class CyberSecPulsePlugin extends Plugin {
   }
 
   async saveSettings() {
-    await this.saveData(this.settings);
+    await this.enqueueSaveData();
     this.applyThemeAll();
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_CYBERSEC);
     for (const leaf of leaves) {
@@ -1973,6 +2201,7 @@ class CyberSecPulseView extends ItemView {
     this.isHovered = false;
     this.progress = 0;
     this.timerInterval = null;
+    this.isClosed = false;
     this.showKeyHelp = false;
     this.activeFilterIds = [];
   }
@@ -1990,6 +2219,7 @@ class CyberSecPulseView extends ItemView {
   }
 
   async onOpen() {
+    this.isClosed = false;
     this.buildUI();
     // Instant Offline Cache Hydration (0ms perceived load)
     const cached = this.plugin.getCachedArticles();
@@ -2003,6 +2233,7 @@ class CyberSecPulseView extends ItemView {
   }
 
   onClose() {
+    this.isClosed = true;
     this.stopRotatorTimer();
     return super.onClose();
   }
@@ -2098,7 +2329,7 @@ class CyberSecPulseView extends ItemView {
       this.searchInput.focus();
     };
 
-    this.searchInput.addEventListener('input', (e) => {
+    this.registerDomEvent(this.searchInput, 'input', (e) => {
       this.searchQuery = e.target.value.toLowerCase().trim();
       if (this.searchQuery && !this.isFeedExpanded) {
         this.setFeedExpanded(true);
@@ -2107,7 +2338,7 @@ class CyberSecPulseView extends ItemView {
       this.filterAndRender();
     });
 
-    this.searchInput.addEventListener('keydown', (e) => {
+    this.registerDomEvent(this.searchInput, 'keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -2130,7 +2361,7 @@ class CyberSecPulseView extends ItemView {
       cls: 'dropdown cybersec-source-select',
       attr: { 'aria-label': 'Filter by source' }
     });
-    this.sourceSelectEl.addEventListener('change', () => {
+    this.registerDomEvent(this.sourceSelectEl, 'change', () => {
       this.setSource(this.sourceSelectEl.value);
     });
 
@@ -2139,10 +2370,10 @@ class CyberSecPulseView extends ItemView {
     // 3. Lead / Spotlight Story
     this.rotatorWrapper = container.createEl('div', { cls: 'cybersec-rotator-wrapper' });
 
-    this.rotatorWrapper.addEventListener('mouseenter', () => {
+    this.registerDomEvent(this.rotatorWrapper, 'mouseenter', () => {
       this.isHovered = true;
     });
-    this.rotatorWrapper.addEventListener('mouseleave', () => {
+    this.registerDomEvent(this.rotatorWrapper, 'mouseleave', () => {
       this.isHovered = false;
     });
 
@@ -2256,9 +2487,7 @@ class CyberSecPulseView extends ItemView {
     const article = this.filteredArticles[this.currentIndex];
     if (!article) return;
     if (isArticleSaved(this.app, this.plugin, article)) {
-      const safeTitle = article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-      const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
-      const file = this.app.vault.getAbstractFileByPath(filePath);
+      const file = this.app.vault.getAbstractFileByPath(getArticleNotePath(this.plugin, article));
       if (file) this.app.workspace.getLeaf(false).openFile(file);
       return;
     }
@@ -2319,7 +2548,7 @@ class CyberSecPulseView extends ItemView {
       const article = this.filteredArticles[this.currentIndex];
       if (article && article.link) {
         e.preventDefault();
-        window.open(article.link, '_blank');
+        openSafeExternalUrl(article.link);
       }
     } else if (key === '/') {
       e.preventDefault();
@@ -2397,13 +2626,13 @@ class CyberSecPulseView extends ItemView {
         ...(this.isFeedEnabled('portswigger') ? [{ id: 'portswigger', label: 'PortSwigger' }] : []),
         ...(this.isFeedEnabled('bleeping') ? [{ id: 'bleeping', label: 'Bleeping' }] : []),
         ...(this.isFeedEnabled('thn') ? [{ id: 'thn', label: 'THN' }] : []),
-        ...(this.isFeedEnabled('netsec') ? [{ id: 'netsec', label: 'r/netsec' }] : []),
-        ...(this.isFeedEnabled('usom') ? [{ id: 'usom', label: 'USOM' }] : []),
+        ...(this.isFeedEnabled('netsec') ? [{ id: 'netsec', label: 'r/netsec · Krebs' }] : []),
+        ...(this.isFeedEnabled('usom') ? [{ id: 'usom', label: 'USOM · CISA Adv.' }] : []),
         ...(this.isFeedEnabled('arxiv') ? [{ id: 'arxiv', label: 'arXiv cs.CR' }] : []),
         ...(this.isFeedEnabled('arxiv-ai') ? [{ id: 'arxiv-ai', label: 'arXiv cs.AI' }] : []),
         ...(this.isFeedEnabled('arxiv-ni') ? [{ id: 'arxiv-ni', label: 'arXiv cs.NI' }] : []),
         ...(this.isFeedEnabled('arxiv-lg') ? [{ id: 'arxiv-lg', label: 'arXiv cs.LG' }] : []),
-        ...(hasCustom ? [{ id: 'custom', label: 'Custom RSS' }] : [])
+        ...(hasCustom ? [{ id: 'custom', label: 'All Custom RSS' }, ...this.plugin.getCustomFeeds().map(cf => ({ id: cf.id, label: cf.name }))] : [])
       ];
 
       if (!sourceOptions.some(opt => opt.id === this.activeSource)) {
@@ -2518,19 +2747,23 @@ class CyberSecPulseView extends ItemView {
       papers: 'Papers',
       bookmarks: 'Read Later'
     };
-    const sourceMap = {
+    const sourceMap = Object.create(null);
+    Object.assign(sourceMap, {
       cisa: 'CISA KEV',
       portswigger: 'PortSwigger',
       bleeping: 'Bleeping',
       thn: 'THN',
-      netsec: 'r/netsec',
-      usom: 'USOM',
+      netsec: 'r/netsec · Krebs',
+      usom: 'USOM · CISA Adv.',
       arxiv: 'arXiv cs.CR',
       'arxiv-ai': 'arXiv cs.AI',
       'arxiv-ni': 'arXiv cs.NI',
       'arxiv-lg': 'arXiv cs.LG',
-      custom: 'Custom RSS'
-    };
+      custom: 'All Custom RSS'
+    });
+    this.plugin.getCustomFeeds().forEach(cf => {
+      sourceMap[cf.id] = cf.name;
+    });
     const parts = [];
     if (this.activeFilter !== 'all' || this.activeSource === 'all') {
       parts.push(labelMap[this.activeFilter] || this.activeFilter);
@@ -2719,11 +2952,12 @@ class CyberSecPulseView extends ItemView {
     const watchMatches = rank.watchMatches || [];
     const mitreList = this.plugin.settings.enableMitreMapping !== false ? (rank.mitre || []) : [];
     const relatedCount = Array.isArray(article.relatedSources) ? article.relatedSources.length : 0;
+    const articleCves = Array.isArray(article.cves) ? article.cves : [];
 
-    if (article.cves.length > 0 || watchMatches.length > 0 || mitreList.length > 0 || relatedCount > 0) {
+    if (articleCves.length > 0 || watchMatches.length > 0 || mitreList.length > 0 || relatedCount > 0) {
       const intelStrip = this.rotatorCard.createEl('div', { cls: 'cybersec-intel-strip' });
 
-      article.cves.slice(0, 2).forEach(cve => {
+      articleCves.slice(0, 2).forEach(cve => {
         intelStrip.createEl('span', { cls: 'cybersec-cve-tag', text: cve });
       });
 
@@ -2794,9 +3028,7 @@ class CyberSecPulseView extends ItemView {
     saveBtn.onclick = async (e) => {
       e.stopPropagation();
       if (saveBtn.hasClass('is-saved')) {
-        const safeTitle = article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-        const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
-        const file = this.app.vault.getAbstractFileByPath(filePath);
+        const file = this.app.vault.getAbstractFileByPath(getArticleNotePath(this.plugin, article));
         if (file) {
           this.app.workspace.getLeaf(false).openFile(file);
         }
@@ -2814,18 +3046,40 @@ class CyberSecPulseView extends ItemView {
     };
 
     if (article.pdfLink) {
+      const pdfAlreadySaved = isPaperPdfSaved(this.app, this.plugin, article);
       const pdfBtn = rightActions.createEl('button', {
-        cls: 'cybersec-hn-action-btn',
-        text: 'PDF'
+        cls: `cybersec-hn-action-btn ${pdfAlreadySaved ? 'is-saved' : ''}`,
+        text: pdfAlreadySaved ? 'PDF ✓' : 'PDF'
       });
-      pdfBtn.onclick = () => window.open(article.pdfLink, '_blank');
+      pdfBtn.title = pdfAlreadySaved
+        ? 'Open local PDF in Obsidian'
+        : 'Download PDF to vault and open in Obsidian';
+      let isDownloadingPdf = false;
+      pdfBtn.onclick = async (e) => {
+        e.stopPropagation();
+        if (isDownloadingPdf) return;
+        isDownloadingPdf = true;
+        const prevText = pdfBtn.getText();
+        pdfBtn.setText(pdfBtn.hasClass('is-saved') ? 'Opening...' : 'Saving PDF...');
+        try {
+          const res = await openPaperPdfInObsidian(this.app, this.plugin, article);
+          if (res && res.success) {
+            pdfBtn.addClass('is-saved');
+            pdfBtn.setText('PDF ✓');
+          } else {
+            pdfBtn.setText(prevText);
+          }
+        } finally {
+          isDownloadingPdf = false;
+        }
+      };
     }
 
     const extBtn = rightActions.createEl('button', {
       cls: 'cybersec-hn-action-btn',
       text: 'Source'
     });
-    extBtn.onclick = () => window.open(article.link, '_blank');
+    extBtn.onclick = () => openSafeExternalUrl(article.link);
   }
 
   renderWireList() {
@@ -2876,9 +3130,10 @@ class CyberSecPulseView extends ItemView {
         meta.createEl('span', { text: timeStr });
       }
 
-      if (article.cves.length > 0) {
+      const rowCves = Array.isArray(article.cves) ? article.cves : [];
+      if (rowCves.length > 0) {
         meta.createEl('span', { cls: 'cybersec-meta-sep', text: '·' });
-        meta.createEl('span', { cls: 'cybersec-cve-tag', text: article.cves[0] });
+        meta.createEl('span', { cls: 'cybersec-cve-tag', text: rowCves[0] });
       }
 
       if (maxEpss) {
@@ -2920,9 +3175,7 @@ class CyberSecPulseView extends ItemView {
       wireSaveBtn.onclick = async (e) => {
         e.stopPropagation();
         if (wireSaveBtn.hasClass('is-saved')) {
-          const safeTitle = article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-          const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
-          const file = this.app.vault.getAbstractFileByPath(filePath);
+          const file = this.app.vault.getAbstractFileByPath(getArticleNotePath(this.plugin, article));
           if (file) {
             this.app.workspace.getLeaf(false).openFile(file);
           }
@@ -2959,14 +3212,20 @@ class CyberSecPulseView extends ItemView {
     this.wireRowEls.forEach((row, idx) => {
       if (idx === this.currentIndex) {
         row.addClass('is-active');
-        row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (this.isFeedExpanded) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
       } else {
         row.removeClass('is-active');
       }
     });
   }
 
-  filterAndRender() {
+  filterAndRender(preserveSelection = false) {
+    const prevKey = preserveSelection && this.filteredArticles[this.currentIndex]
+      ? this.plugin.getArticleKey(this.filteredArticles[this.currentIndex])
+      : '';
+
     let filtered = this.activeFilter === 'bookmarks'
       ? this.plugin.getBookmarkedArticles()
       : [...this.articles];
@@ -2978,6 +3237,15 @@ class CyberSecPulseView extends ItemView {
         const hay = `${a.title || ''} ${a.description || ''}`.toLowerCase();
         return !muteList.some(kw => hay.includes(kw.toLowerCase()));
       });
+    }
+
+    // Filter by selected intelligence source BEFORE CVE clustering so source-specific stories are never swallowed
+    if (this.activeSource && this.activeSource !== 'all') {
+      if (this.activeSource === 'custom') {
+        filtered = filtered.filter(a => a.isCustom);
+      } else {
+        filtered = filtered.filter(a => a.sourceId === this.activeSource);
+      }
     }
 
     // Cross-Source CVE Clustering / Deduplication
@@ -2994,15 +3262,6 @@ class CyberSecPulseView extends ItemView {
       filtered = filtered.filter(a => a.isPaper || String(a.sourceId || '').startsWith('arxiv') || a.sourceId === 'papers');
     }
 
-    // Filter by selected intelligence source (combinable with primary view)
-    if (this.activeSource && this.activeSource !== 'all') {
-      if (this.activeSource === 'custom') {
-        filtered = filtered.filter(a => a.isCustom);
-      } else {
-        filtered = filtered.filter(a => a.sourceId === this.activeSource);
-      }
-    }
-
     // 1-Click Unread-Only Filter
     if (this.onlyUnread) {
       filtered = filtered.filter(a => !this.plugin.isArticleRead(a));
@@ -3011,30 +3270,39 @@ class CyberSecPulseView extends ItemView {
     // Filter by search query
     if (this.searchQuery) {
       filtered = filtered.filter(a =>
-        a.title.toLowerCase().includes(this.searchQuery) ||
-        a.description.toLowerCase().includes(this.searchQuery) ||
+        String(a.title || '').toLowerCase().includes(this.searchQuery) ||
+        String(a.description || '').toLowerCase().includes(this.searchQuery) ||
         (a.source && a.source.toLowerCase().includes(this.searchQuery)) ||
         (a.studentRank && a.studentRank.reason.toLowerCase().includes(this.searchQuery)) ||
         (a.studentRank && Array.isArray(a.studentRank.watchMatches) && a.studentRank.watchMatches.some(w => w.toLowerCase().includes(this.searchQuery))) ||
-        a.cves.some(c => c.toLowerCase().includes(this.searchQuery))
+        (Array.isArray(a.cves) && a.cves.some(c => String(c).toLowerCase().includes(this.searchQuery)))
       );
     }
 
-    // Sort
+    // Sort (NaN-safe timestamp comparison)
+    const safeTs = (dateVal) => {
+      const t = new Date(dateVal).getTime();
+      return Number.isFinite(t) ? t : 0;
+    };
     if (this.sortBy === 'rank') {
       filtered.sort((a, b) => {
         const scoreDiff = (b.studentRank?.score || 0) - (a.studentRank?.score || 0);
         if (scoreDiff !== 0) return scoreDiff;
-        return new Date(b.date).getTime() - new Date(a.date).getTime();
+        return safeTs(b.date) - safeTs(a.date);
       });
     } else {
-      filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      filtered.sort((a, b) => safeTs(b.date) - safeTs(a.date));
     }
 
     this.filteredArticles = filtered;
-    this.currentIndex = 0;
-    this.progress = 0;
-    if (this.progressBar) this.progressBar.style.width = '0%';
+    if (prevKey) {
+      const foundIdx = filtered.findIndex(a => this.plugin.getArticleKey(a) === prevKey);
+      this.currentIndex = foundIdx >= 0 ? foundIdx : 0;
+    } else {
+      this.currentIndex = 0;
+      this.progress = 0;
+      if (this.progressBar) this.progressBar.style.width = '0%';
+    }
 
     this.renderCurrentArticle();
     this.renderWireList();
@@ -3058,42 +3326,52 @@ class CyberSecPulseView extends ItemView {
     }
 
     let remoteCount = 0;
-    const activeFeeds = [...FEEDS, ...this.plugin.getCustomFeeds()];
-    for (const feed of activeFeeds) {
-      if (!feed.isCustom && !this.isFeedEnabled(feed.id)) continue;
+    const activeFeeds = [...FEEDS, ...this.plugin.getCustomFeeds()].filter(
+      feed => feed.isCustom || this.isFeedEnabled(feed.id)
+    );
 
-      try {
-        if (feed.type === 'json' && feed.id === 'cisa') {
-          const cisaItems = await this.fetchCISA(feed, watchlist);
-          remoteCount += cisaItems.length;
-          allArticles.push(...cisaItems);
-        } else if (feed.type === 'arxiv') {
-          const arxivItems = await this.fetchArxiv(feed, watchlist);
-          remoteCount += arxivItems.length;
-          allArticles.push(...arxivItems);
-        } else if (feed.type === 'rss') {
-          const rssItems = await this.fetchRSS(feed, watchlist);
-          remoteCount += rssItems.length;
-          allArticles.push(...rssItems);
+    const BATCH_SIZE = 6;
+    for (let i = 0; i < activeFeeds.length; i += BATCH_SIZE) {
+      const batch = activeFeeds.slice(i, i + BATCH_SIZE);
+      const settled = await Promise.allSettled(
+        batch.map(async (feed) => {
+          if (feed.type === 'json' && feed.id === 'cisa') {
+            return await this.fetchCISA(feed, watchlist);
+          } else if (feed.type === 'arxiv') {
+            return await this.fetchArxiv(feed, watchlist);
+          } else if (feed.type === 'rss') {
+            return await this.fetchRSS(feed, watchlist);
+          }
+          return [];
+        })
+      );
+
+      settled.forEach((result, idx) => {
+        if (result.status === 'fulfilled' && Array.isArray(result.value)) {
+          remoteCount += result.value.length;
+          allArticles.push(...result.value);
+        } else if (result.status === 'rejected') {
+          console.warn(`[CyberSec Pulse] ${batch[idx].name} could not be reached:`, result.reason);
         }
-      } catch (err) {
-        console.warn(`[CyberSec Pulse] ${feed.name} could not be reached:`, err);
-      }
+      });
     }
 
     // Offline Fallback: if no remote feeds succeeded, preserve cached articles
     if (remoteCount === 0 && this.articles.length > 0) {
       this.isLoading = false;
-      this.updateStatusBadge();
-      new Notice('CyberSec Pulse: Offline mode — showing cached feed.');
+      if (!this.isClosed) {
+        this.updateStatusBadge();
+        new Notice('CyberSec Pulse: Offline mode — showing cached feed.');
+      }
       return;
     }
 
     this.articles = allArticles;
     this.isLoading = false;
+    if (this.isClosed) return;
     this.updateStatusBadge();
     this.rebuildFilterTabs();
-    this.filterAndRender();
+    this.filterAndRender(true);
 
     // Persist offline cache in background
     this.plugin.saveArticleCache(allArticles);
@@ -3117,14 +3395,14 @@ class CyberSecPulseView extends ItemView {
     if (allCves.length === 0) return;
 
     await fetchEpssBatch(allCves);
+    if (this.isClosed) return;
     const watchlist = this.plugin.getWatchlist();
     this.articles.forEach(a => {
-      if (a.cves && a.cves.length > 0) {
+      if (Array.isArray(a.cves) && a.cves.length > 0) {
         a.studentRank = calculateStudentRank(a, watchlist);
       }
     });
-    this.renderCurrentArticle();
-    this.renderWireList();
+    this.filterAndRender(true);
   }
 
   async saveAllArticles(articlesToSave, isAuto = false) {
@@ -3133,23 +3411,31 @@ class CyberSecPulseView extends ItemView {
       return 0;
     }
 
-    const limit = isAuto ? (this.plugin.settings.autoSaveLimit || 10) : Math.min(articlesToSave.length, 30);
+    const qualified = isAuto
+      ? [...articlesToSave]
+          .filter(article => {
+            if (this.plugin.settings.autoSaveOnlyCVE && (!Array.isArray(article.cves) || article.cves.length === 0)) {
+              return false;
+            }
+            if (this.plugin.settings.autoSaveMinRank && (article.studentRank?.score || 0) < this.plugin.settings.autoSaveMinRank) {
+              return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (b.studentRank?.score || 0) - (a.studentRank?.score || 0))
+      : articlesToSave;
+
+    const limit = isAuto ? (this.plugin.settings.autoSaveLimit || 10) : Math.min(qualified.length, 30);
     let savedCount = 0;
 
     if (!isAuto) {
-      new Notice(`Clipping up to ${Math.min(articlesToSave.length, limit)} items to vault...`);
+      new Notice(`Clipping up to ${Math.min(qualified.length, limit)} items to vault...`);
     }
 
-    const targetList = articlesToSave.slice(0, limit);
+    const targetList = qualified.slice(0, limit);
     for (const article of targetList) {
-      if (isAuto && this.plugin.settings.autoSaveOnlyCVE && (!article.cves || article.cves.length === 0)) {
-        continue;
-      }
-      if (isAuto && this.plugin.settings.autoSaveMinRank && article.studentRank?.score < this.plugin.settings.autoSaveMinRank) {
-        continue;
-      }
-      const saved = await saveArticleAsNote(this.app, this.plugin, article, true);
-      if (saved) savedCount++;
+      const res = await saveArticleAsNote(this.app, this.plugin, article, true);
+      if (res && res.success && !res.alreadyExists) savedCount++;
     }
 
     if (savedCount > 0) {
@@ -3165,68 +3451,7 @@ class CyberSecPulseView extends ItemView {
   }
 
   async fetchArxiv(feed, watchlist = []) {
-    const res = await requestUrl({ url: feed.url });
-    const parser = new DOMParser();
-    const xml = parser.parseFromString(res.text, 'text/xml');
-    const entries = xml.querySelectorAll('item, entry');
-    const items = [];
-    const limit = Math.min(entries.length, this.plugin.settings.maxItemsPerFeed || 15);
-
-    for (let i = 0; i < limit; i++) {
-      const entry = entries[i];
-      const rawTitle = (entry.querySelector('title')?.textContent || 'Untitled Paper').replace(/\s+/g, ' ').trim();
-      let rawLink = (entry.querySelector('link')?.textContent || '').trim();
-      if (!rawLink && entry.querySelector('link')?.getAttribute('href')) {
-        rawLink = entry.querySelector('link').getAttribute('href');
-      }
-      const rawId = rawLink || (entry.querySelector('guid, id')?.textContent || '').trim();
-      const idMatch = rawId.match(/(?:abs\/|arXiv\.org:)([0-9]+\.[0-9]+)(v\d+)?/i);
-      const arxivId = idMatch ? idMatch[1] : '';
-      const absLink = arxivId ? `https://arxiv.org/abs/${arxivId}` : rawLink;
-      const pdfLink = arxivId ? `https://arxiv.org/pdf/${arxivId}` : '';
-      const htmlLink = arxivId ? `https://arxiv.org/html/${arxivId}` : '';
-
-      const rawSummary = (entry.querySelector('description, summary')?.textContent || '')
-        .replace(/^arXiv:\S+\s+Announce Type:\s+\S+\s+Abstract:\s*/i, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const cleanDesc = rawSummary.length > 220 ? rawSummary.substring(0, 220) + '...' : rawSummary;
-      const pubDate = entry.querySelector('pubDate, published, updated')?.textContent?.trim() || new Date().toISOString();
-
-      let authors = '';
-      const dcCreator = entry.getElementsByTagName('dc:creator')[0]?.textContent?.trim();
-      if (dcCreator) {
-        authors = dcCreator.replace(/\s+/g, ' ');
-      } else {
-        const authorNodes = Array.from(entry.querySelectorAll('author name')).map(n => n.textContent.trim()).filter(Boolean);
-        authors = authorNodes.length > 3 ? `${authorNodes.slice(0, 3).join(', ')} et al.` : authorNodes.join(', ');
-      }
-
-      const cveMatches = (rawTitle + ' ' + rawSummary).match(/CVE-\d{4}-\d{4,7}/gi) || [];
-      const uniqueCVEs = [...new Set(cveMatches.map(c => c.toUpperCase()))];
-
-      const art = {
-        id: arxivId ? `arxiv:${arxivId}` : (absLink || rawTitle),
-        arxivId,
-        title: rawTitle,
-        authors,
-        description: cleanDesc,
-        abstract: rawSummary,
-        link: absLink,
-        pdfLink,
-        htmlLink,
-        source: feed.name,
-        sourceId: feed.id,
-        sourceCode: feed.code,
-        date: pubDate,
-        cves: uniqueCVEs,
-        isPaper: true
-      };
-      art.studentRank = calculateStudentRank(art, watchlist);
-      items.push(art);
-    }
-
-    return items;
+    return fetchAndParseArxivFeed(feed, this.plugin.settings.maxItemsPerFeed || 15, watchlist);
   }
 
   async fetchCISA(feed, watchlist = []) {
@@ -3234,7 +3459,9 @@ class CyberSecPulseView extends ItemView {
     const data = res.json;
     if (!data || !data.vulnerabilities) return [];
 
-    const items = data.vulnerabilities.slice(-this.plugin.settings.maxItemsPerFeed).reverse();
+    const items = [...data.vulnerabilities]
+      .sort((a, b) => String(b.dateAdded || '').localeCompare(String(a.dateAdded || '')))
+      .slice(0, this.plugin.settings.maxItemsPerFeed || 15);
     return items.map(v => {
       const art = {
         id: v.cveID,
@@ -3253,63 +3480,277 @@ class CyberSecPulseView extends ItemView {
   }
 
   async fetchRSS(feed, watchlist = []) {
-    const res = await requestUrl({ url: feed.url });
-    const parser = new DOMParser();
-    const xml = parser.parseFromString(res.text, 'text/xml');
+    return fetchAndParseRssFeed(feed, this.plugin.settings.maxItemsPerFeed || 15, watchlist);
+  }
+}
 
-    const items = [];
-    const itemNodes = xml.querySelectorAll('item, entry');
+function extractXmlLink(node) {
+  const altLink = node.querySelector('link[rel="alternate"]')?.getAttribute('href');
+  if (altLink) return altLink.trim();
+  const linkNodes = Array.from(node.querySelectorAll('link'));
+  for (const ln of linkNodes) {
+    const txt = (ln.textContent || '').trim();
+    if (txt && txt.startsWith('http')) return txt;
+    const href = (ln.getAttribute('href') || '').trim();
+    if (href && href.startsWith('http') && ln.getAttribute('rel') !== 'self') return href;
+  }
+  return '';
+}
 
-    const limit = Math.min(itemNodes.length, this.plugin.settings.maxItemsPerFeed);
-    for (let i = 0; i < limit; i++) {
-      const node = itemNodes[i];
-      const title = node.querySelector('title')?.textContent?.trim() || 'Untitled';
+async function fetchAndParseArxivFeed(feed, maxItems = 15, watchlist = []) {
+  const urls = [feed.url];
+  if (feed.apiUrl) urls.push(feed.apiUrl);
 
-      let link = node.querySelector('link')?.textContent?.trim() || '';
-      if (!link && node.querySelector('link')?.getAttribute('href')) {
-        link = node.querySelector('link').getAttribute('href');
+  let entries = [];
+  for (const url of urls) {
+    const safeUrl = sanitizeExternalUrl(url, { requireHttps: true });
+    if (!safeUrl) continue;
+    try {
+      const res = await requestUrl({ url: safeUrl, throw: false });
+      if (!res || res.status < 200 || res.status >= 300 || !res.text || res.text.length > MAX_FEED_TEXT_BYTES) continue;
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(res.text, 'text/xml');
+      if (xml.querySelector('parsererror')) continue;
+      const found = xml.querySelectorAll('item, entry');
+      if (found && found.length > 0) {
+        entries = found;
+        break;
       }
+    } catch (err) {
+      console.warn(`[CyberSec Pulse] arXiv source failed (${url}):`, err);
+    }
+  }
 
-      let rawDesc = node.querySelector('description, summary, content')?.textContent?.trim() || '';
-      const cleanDesc = sanitizeSnippet(rawDesc, 180);
+  const items = [];
+  const limit = Math.min(entries.length, maxItems || 15);
+  for (let i = 0; i < limit; i++) {
+    const entry = entries[i];
+    const rawTitle = (entry.querySelector('title')?.textContent || 'Untitled Paper').replace(/\s+/g, ' ').trim();
+    const rawLink = extractXmlLink(entry);
+    const rawId = rawLink || (entry.querySelector('guid, id')?.textContent || '').trim();
+    const idMatch = rawId.match(/(?:abs\/|arXiv\.org:)([0-9]+\.[0-9]+)(v\d+)?/i);
+    const arxivId = idMatch ? idMatch[1] : '';
+    const absLink = arxivId ? `https://arxiv.org/abs/${arxivId}` : rawLink;
+    const pdfLink = arxivId ? `https://arxiv.org/pdf/${arxivId}` : '';
+    const htmlLink = arxivId ? `https://arxiv.org/html/${arxivId}` : '';
 
-      const pubDate = node.querySelector('pubDate, updated, dc\\:date')?.textContent?.trim() || new Date().toISOString();
+    const rawSummary = (entry.querySelector('description, summary')?.textContent || '')
+      .replace(/^arXiv:\S+\s+Announce Type:\s+\S+\s+Abstract:\s*/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const cleanDesc = rawSummary.length > 220 ? rawSummary.substring(0, 220) + '...' : rawSummary;
+    const pubDate = entry.querySelector('pubDate, published, updated')?.textContent?.trim() || new Date().toISOString();
 
-      // CVE extraction
-      const cveMatches = (title + ' ' + rawDesc).match(/CVE-\d{4}-\d{4,7}/gi) || [];
-      const uniqueCVEs = [...new Set(cveMatches.map(c => c.toUpperCase()))];
-
-      const art = {
-        id: link || title,
-        title,
-        description: cleanDesc,
-        link,
-        source: feed.name,
-        sourceId: feed.id,
-        sourceCode: feed.code,
-        isCustom: Boolean(feed.isCustom),
-        date: pubDate,
-        cves: uniqueCVEs
-      };
-      art.studentRank = calculateStudentRank(art, watchlist);
-      items.push(art);
+    let authors = '';
+    const dcCreator = entry.getElementsByTagName('dc:creator')[0]?.textContent?.trim();
+    if (dcCreator) {
+      authors = dcCreator.replace(/\s+/g, ' ');
+    } else {
+      const authorNodes = Array.from(entry.querySelectorAll('author name')).map(n => n.textContent.trim()).filter(Boolean);
+      authors = authorNodes.length > 3 ? `${authorNodes.slice(0, 3).join(', ')} et al.` : authorNodes.join(', ');
     }
 
-    return items;
+    const cveMatches = (rawTitle + ' ' + rawSummary).match(/CVE-\d{4}-\d{4,7}/gi) || [];
+    const uniqueCVEs = [...new Set(cveMatches.map(c => c.toUpperCase()))];
+
+    const art = {
+      id: arxivId ? `arxiv:${arxivId}` : (absLink || rawTitle),
+      arxivId,
+      title: rawTitle,
+      authors,
+      description: cleanDesc,
+      abstract: rawSummary,
+      link: absLink,
+      pdfLink,
+      htmlLink,
+      source: feed.name,
+      sourceId: feed.id,
+      sourceCode: feed.code,
+      date: pubDate,
+      cves: uniqueCVEs,
+      isPaper: true
+    };
+    art.studentRank = calculateStudentRank(art, watchlist);
+    items.push(art);
   }
+
+  return items;
+}
+
+async function fetchAndParseRssFeed(feed, maxItems = 15, watchlist = []) {
+  const attempts = [{ url: feed.url, sourceName: feed.name }];
+  if (feed.fallbackUrl) {
+    attempts.push({ url: feed.fallbackUrl, sourceName: feed.fallbackName || feed.name });
+  }
+
+  let itemNodes = [];
+  let effectiveSource = feed.name;
+  for (const attempt of attempts) {
+    const safeUrl = sanitizeExternalUrl(attempt.url);
+    if (!safeUrl) continue;
+    try {
+      const res = await requestUrl({ url: safeUrl, throw: false });
+      if (!res || res.status < 200 || res.status >= 300 || !res.text || res.text.length > MAX_FEED_TEXT_BYTES) continue;
+      // Reject HTML SPA pages pretending to be RSS (e.g., deprecated USOM endpoint)
+      if (/^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(res.text)) continue;
+      const parser = new DOMParser();
+      const xml = parser.parseFromString(res.text, 'text/xml');
+      if (xml.querySelector('parsererror')) continue;
+      const found = xml.querySelectorAll('item, entry');
+      if (found && found.length > 0) {
+        itemNodes = found;
+        effectiveSource = attempt.sourceName;
+        break;
+      }
+    } catch (err) {
+      console.warn(`[CyberSec Pulse] RSS source failed (${attempt.url}):`, err);
+    }
+  }
+
+  const items = [];
+  const limit = Math.min(itemNodes.length, maxItems || 15);
+  for (let i = 0; i < limit; i++) {
+    const node = itemNodes[i];
+    const title = node.querySelector('title')?.textContent?.trim() || 'Untitled';
+    const link = extractXmlLink(node);
+
+    const rawDesc = node.querySelector('description, summary, content')?.textContent?.trim() || '';
+    const cleanDesc = sanitizeSnippet(rawDesc, 180);
+
+    const pubDate = node.querySelector('pubDate, published, updated, dc\\:date')?.textContent?.trim() || new Date().toISOString();
+
+    const cveMatches = (title + ' ' + rawDesc).match(/CVE-\d{4}-\d{4,7}/gi) || [];
+    const uniqueCVEs = [...new Set(cveMatches.map(c => c.toUpperCase()))];
+
+    const art = {
+      id: link || title,
+      title,
+      description: cleanDesc,
+      link,
+      source: effectiveSource,
+      sourceId: feed.id,
+      sourceCode: feed.code,
+      isCustom: Boolean(feed.isCustom),
+      date: pubDate,
+      cves: uniqueCVEs
+    };
+    art.studentRank = calculateStudentRank(art, watchlist);
+    items.push(art);
+  }
+
+  return items;
 }
 
 // Helper: Check if article is already saved in Vault
 function isArticleSaved(app, plugin, article) {
   if (!article || !article.title) return false;
-  const safeTitle = article.title
-    .replace(/[\\/:*?"<>|]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .substring(0, 70);
-  const folderPath = normalizePath(plugin.settings.saveFolder || 'CyberSec Pulse/Intel');
-  const filePath = normalizePath(`${folderPath}/${safeTitle}.md`);
-  return app.vault.getAbstractFileByPath(filePath) !== null;
+  return app.vault.getAbstractFileByPath(getArticleNotePath(plugin, article)) !== null;
+}
+
+function getPaperPdfPath(plugin, article) {
+  const folderPath = normalizePath(plugin.settings.papersFolder || 'CyberSec Pulse/Papers');
+  const safeId = sanitizeSafeFilename(String(article?.arxivId || '').replace(/[\\/]/g, '_'), 32, '');
+  const safeTitle = sanitizeSafeFilename(article?.title, 55, 'paper');
+  const fileName = safeId ? `${safeId} - ${safeTitle}.pdf` : `${safeTitle}.pdf`;
+  return normalizePath(`${folderPath}/${fileName}`);
+}
+
+function isPaperPdfSaved(app, plugin, article) {
+  if (!article || !article.pdfLink) return false;
+  return Boolean(app.vault.getAbstractFileByPath(getPaperPdfPath(plugin, article)));
+}
+
+function isValidPdfBuffer(arrayBuffer) {
+  if (!arrayBuffer || arrayBuffer.byteLength < 1024) return false;
+  const headerLen = Math.min(arrayBuffer.byteLength, 32);
+  const bytes = new Uint8Array(arrayBuffer, 0, headerLen);
+  for (let i = 0; i <= bytes.length - 5; i++) {
+    if (
+      bytes[i] === 0x25 &&     // %
+      bytes[i + 1] === 0x50 && // P
+      bytes[i + 2] === 0x44 && // D
+      bytes[i + 3] === 0x46 && // F
+      bytes[i + 4] === 0x2d    // -
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function openPaperPdfInObsidian(app, plugin, article, onOpened = null) {
+  if (!article || !article.pdfLink) {
+    new Notice('CyberSec Pulse: No PDF link available for this item.');
+    return { success: false };
+  }
+
+  const folderPath = normalizePath(plugin.settings.papersFolder || 'CyberSec Pulse/Papers');
+  const filePath = getPaperPdfPath(plugin, article);
+
+  try {
+    const existing = app.vault.getAbstractFileByPath(filePath);
+    if (existing) {
+      if (!plugin.isArticleRead(article)) {
+        await plugin.markArticleRead(article, true);
+      }
+      await app.workspace.getLeaf('tab').openFile(existing);
+      if (typeof onOpened === 'function') onOpened(existing);
+      return { success: true, cached: true, file: existing, filePath };
+    }
+
+    new Notice('CyberSec Pulse: Downloading arXiv PDF to vault...');
+
+    const candidates = [article.pdfLink];
+    if (!article.pdfLink.toLowerCase().endsWith('.pdf')) {
+      candidates.push(`${article.pdfLink}.pdf`);
+    }
+
+    let pdfBuffer = null;
+    for (const url of candidates) {
+      const safePdfUrl = sanitizeExternalUrl(url, { requireHttps: true });
+      if (!safePdfUrl) continue;
+      try {
+        const res = await requestUrl({ url: safePdfUrl, method: 'GET', throw: false });
+        if (
+          res &&
+          res.status >= 200 &&
+          res.status < 300 &&
+          res.arrayBuffer &&
+          res.arrayBuffer.byteLength <= MAX_PDF_BYTES &&
+          isValidPdfBuffer(res.arrayBuffer)
+        ) {
+          pdfBuffer = res.arrayBuffer;
+          break;
+        }
+      } catch (fetchErr) {
+        console.warn('[CyberSec Pulse] PDF fetch attempt failed:', safePdfUrl, fetchErr);
+      }
+    }
+
+    if (!pdfBuffer) {
+      new Notice('CyberSec Pulse: Failed to download valid PDF from arXiv.');
+      return { success: false };
+    }
+
+    await ensureFolderExists(app, folderPath);
+    let pdfFile = app.vault.getAbstractFileByPath(filePath);
+    if (!pdfFile) {
+      pdfFile = await app.vault.createBinary(filePath, pdfBuffer);
+    }
+
+    if (!plugin.isArticleRead(article)) {
+      await plugin.markArticleRead(article, true);
+    }
+
+    await app.workspace.getLeaf('tab').openFile(pdfFile);
+    if (typeof onOpened === 'function') onOpened(pdfFile);
+    new Notice(`CyberSec Pulse: Saved & opened PDF (${pdfFile.name})`);
+    return { success: true, cached: false, file: pdfFile, filePath };
+  } catch (err) {
+    console.error('[CyberSec Pulse] Error opening PDF in Obsidian:', err);
+    new Notice('CyberSec Pulse: Could not save or open PDF in Obsidian.');
+    return { success: false, error: err };
+  }
 }
 
 // Reading Streak & Academic Reader Rank Modal
@@ -3593,17 +4034,20 @@ class ArticleReaderModal extends Modal {
     this.plugin = plugin;
     this.article = article;
     this.extractedArticleText = '';
+    this.isClosed = false;
   }
 
   async onOpen() {
+    this.isClosed = false;
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass('cybersec-reader-modal');
     applyThemeToElement(contentEl, this.plugin.settings);
 
-    // Automatically mark article as read when opened in reader
+    // Automatically mark article as read when opened in reader (awaited to prevent race with Read toggle)
     if (!this.plugin.isArticleRead(this.article)) {
-      this.plugin.markArticleRead(this.article, true);
+      await this.plugin.markArticleRead(this.article, true);
+      if (this.isClosed) return;
     }
 
     const watchlist = this.plugin.getWatchlist();
@@ -3641,19 +4085,20 @@ class ArticleReaderModal extends Modal {
     contentEl.createEl('h2', { cls: 'cybersec-reader-title', text: this.article.title });
 
     // Feature #4 + PoC Pivot: CVE EPSS & Exploit Radar Panel
-    if (this.article.cves && this.article.cves.length > 0) {
+    if (Array.isArray(this.article.cves) && this.article.cves.length > 0) {
       const epssPanel = contentEl.createEl('div', { cls: 'cybersec-reader-epss-panel' });
       const renderEpssPanel = () => {
+        if (this.isClosed) return;
         epssPanel.empty();
         this.article.cves.slice(0, 4).forEach(cve => {
-          const rec = EPSS_CACHE.get(cve.toUpperCase());
+          const rec = getCachedEpssRecord(cve.toUpperCase());
           const row = epssPanel.createEl('div', { cls: 'cybersec-reader-epss-row' });
 
           const leftGroup = row.createEl('div', { cls: 'cybersec-epss-left' });
           const cveLink = leftGroup.createEl('a', {
             cls: 'cybersec-cve-tag',
             text: cve,
-            attr: { href: `https://nvd.nist.gov/vuln/detail/${cve}`, target: '_blank' }
+            attr: { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(cve)}`, target: '_blank', rel: 'noopener noreferrer' }
           });
           cveLink.title = 'Open NVD details';
 
@@ -3662,12 +4107,12 @@ class ArticleReaderModal extends Modal {
           pivots.createEl('a', {
             cls: 'cybersec-pivot-link',
             text: 'GitHub PoC',
-            attr: { href: `https://github.com/search?q=${encodeURIComponent(cve)}&type=repositories&s=updated`, target: '_blank' }
+            attr: { href: `https://github.com/search?q=${encodeURIComponent(cve)}&type=repositories&s=updated`, target: '_blank', rel: 'noopener noreferrer' }
           });
           pivots.createEl('a', {
             cls: 'cybersec-pivot-link',
             text: 'Nuclei',
-            attr: { href: `https://github.com/projectdiscovery/nuclei-templates/search?q=${encodeURIComponent(cve)}`, target: '_blank' }
+            attr: { href: `https://github.com/projectdiscovery/nuclei-templates/search?q=${encodeURIComponent(cve)}`, target: '_blank', rel: 'noopener noreferrer' }
           });
 
           const metrics = row.createEl('div', { cls: 'cybersec-epss-metrics' });
@@ -3689,6 +4134,7 @@ class ArticleReaderModal extends Modal {
       renderEpssPanel();
       if (this.plugin.settings.enableEpssEnrichment !== false) {
         fetchEpssBatch(this.article.cves).then(() => {
+          if (this.isClosed) return;
           renderEpssPanel();
           this.plugin.refreshOpenViews();
         });
@@ -3707,7 +4153,7 @@ class ArticleReaderModal extends Modal {
         mitreBar.createEl('a', {
           cls: 'cybersec-mitre-token',
           text: `${m.id} ${m.name}`,
-          attr: { href, target: '_blank' }
+          attr: { href, target: '_blank', rel: 'noopener noreferrer' }
         });
       });
     }
@@ -3717,10 +4163,12 @@ class ArticleReaderModal extends Modal {
       const relWrap = contentEl.createEl('div', { cls: 'cybersec-reader-related' });
       relWrap.createEl('span', { cls: 'cybersec-mitre-label', text: 'Also covered by:' });
       this.article.relatedSources.forEach(rel => {
+        const safeRelUrl = sanitizeExternalUrl(rel.link);
+        if (!safeRelUrl) return;
         relWrap.createEl('a', {
           cls: 'cybersec-pivot-link',
           text: rel.source,
-          attr: { href: rel.link, target: '_blank', title: rel.title }
+          attr: { href: safeRelUrl, target: '_blank', rel: 'noopener noreferrer', title: rel.title }
         });
       });
     }
@@ -3770,17 +4218,13 @@ class ArticleReaderModal extends Modal {
     };
 
     if (isSaved) {
-      const safeTitle = this.article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-      const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
-      const file = this.app.vault.getAbstractFileByPath(filePath);
+      const file = this.app.vault.getAbstractFileByPath(getArticleNotePath(this.plugin, this.article));
       if (file) addOpenBtn(file);
     }
 
     saveBtn.onclick = async () => {
       if (saveBtn.hasClass('is-saved')) {
-        const safeTitle = this.article.title.replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim().substring(0, 70);
-        const filePath = normalizePath(`${this.plugin.settings.saveFolder || 'CyberSec Pulse/Intel'}/${safeTitle}.md`);
-        const file = this.app.vault.getAbstractFileByPath(filePath);
+        const file = this.app.vault.getAbstractFileByPath(getArticleNotePath(this.plugin, this.article));
         if (file) {
           this.app.workspace.getLeaf(false).openFile(file);
           this.close();
@@ -3800,18 +4244,43 @@ class ArticleReaderModal extends Modal {
       }
     };
 
+    let pdfBtn = null;
     if (this.article.pdfLink) {
-      const pdfBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'Open PDF' });
-      pdfBtn.onclick = () => window.open(this.article.pdfLink, '_blank');
+      const pdfAlreadySaved = isPaperPdfSaved(this.app, this.plugin, this.article);
+      pdfBtn = actions.createEl('button', {
+        cls: `cybersec-hn-reader-btn-secondary ${pdfAlreadySaved ? 'is-saved' : ''}`,
+        text: pdfAlreadySaved ? 'Open PDF ✓' : 'Open PDF'
+      });
+      pdfBtn.title = pdfAlreadySaved
+        ? 'Open saved PDF natively in Obsidian'
+        : 'Download PDF to vault and open natively in Obsidian';
+      let isDownloadingPdf = false;
+      pdfBtn.onclick = async () => {
+        if (isDownloadingPdf) return;
+        isDownloadingPdf = true;
+        const prevText = pdfBtn.getText();
+        pdfBtn.setText(pdfBtn.hasClass('is-saved') ? 'Opening...' : 'Downloading PDF...');
+        try {
+          const res = await openPaperPdfInObsidian(this.app, this.plugin, this.article, () => this.close());
+          if (res && res.success) {
+            pdfBtn.addClass('is-saved');
+            pdfBtn.setText('Open PDF ✓');
+          } else {
+            pdfBtn.setText(prevText);
+          }
+        } finally {
+          isDownloadingPdf = false;
+        }
+      };
     }
 
     if (this.article.htmlLink) {
       const htmlBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'arXiv HTML' });
-      htmlBtn.onclick = () => window.open(this.article.htmlLink, '_blank');
+      htmlBtn.onclick = () => openSafeExternalUrl(this.article.htmlLink);
     }
 
     const extBtn = actions.createEl('button', { cls: 'cybersec-hn-reader-btn-secondary', text: 'Open Source' });
-    extBtn.onclick = () => window.open(this.article.link, '_blank');
+    extBtn.onclick = () => openSafeExternalUrl(this.article.link);
 
     // Modal-scoped conflict-free shortcuts (s: save/open, m: toggle read, v: external source)
     if (this.scope) {
@@ -3832,8 +4301,15 @@ class ArticleReaderModal extends Modal {
       this.scope.register([], 'v', (evt) => {
         if (isTyping(evt)) return;
         evt.preventDefault();
-        window.open(this.article.link, '_blank');
+        openSafeExternalUrl(this.article.link);
       });
+      if (pdfBtn) {
+        this.scope.register([], 'p', (evt) => {
+          if (isTyping(evt)) return;
+          evt.preventDefault();
+          pdfBtn.click();
+        });
+      }
     }
 
     // Clean Analysis Note
@@ -3947,18 +4423,18 @@ class ArticleReaderModal extends Modal {
           : type === 'HASH'
             ? `https://www.virustotal.com/gui/file/${encodeURIComponent(rawVal)}`
             : `https://www.virustotal.com/gui/domain/${encodeURIComponent(rawVal)}`;
-        pivots.createEl('a', { cls: 'cybersec-pivot-link', text: 'VT', attr: { href: vtUrl, target: '_blank' } });
+        pivots.createEl('a', { cls: 'cybersec-pivot-link', text: 'VT', attr: { href: vtUrl, target: '_blank', rel: 'noopener noreferrer' } });
 
         if (type === 'IP') {
           pivots.createEl('a', {
             cls: 'cybersec-pivot-link',
             text: 'Shodan',
-            attr: { href: `https://www.shodan.io/host/${encodeURIComponent(rawVal)}`, target: '_blank' }
+            attr: { href: `https://www.shodan.io/host/${encodeURIComponent(rawVal)}`, target: '_blank', rel: 'noopener noreferrer' }
           });
           pivots.createEl('a', {
             cls: 'cybersec-pivot-link',
             text: 'AbuseIPDB',
-            attr: { href: `https://www.abuseipdb.com/check/${encodeURIComponent(rawVal)}`, target: '_blank' }
+            attr: { href: `https://www.abuseipdb.com/check/${encodeURIComponent(rawVal)}`, target: '_blank', rel: 'noopener noreferrer' }
           });
         }
       };
@@ -3973,7 +4449,7 @@ class ArticleReaderModal extends Modal {
       this.extractedArticleText = [
         this.article.authors ? `**Authors:** ${this.article.authors}` : '',
         this.article.arxivId ? `**arXiv ID:** \`${this.article.arxivId}\`` : '',
-        this.article.pdfLink ? `**PDF:** [Open Direct PDF](${this.article.pdfLink})` : '',
+        this.article.pdfLink ? `**PDF:** ${formatSafeMarkdownLink('Open Direct PDF', this.article.pdfLink)}` : '',
         '',
         '### Abstract',
         absText
@@ -4007,16 +4483,21 @@ class ArticleReaderModal extends Modal {
     bodyEl.createEl('em', { text: 'Loading article content...' });
 
     try {
-      const res = await requestUrl({ url: this.article.link });
+      const safeArticleUrl = sanitizeExternalUrl(this.article.link);
+      if (!safeArticleUrl) throw new Error('Disallowed or invalid article URL');
+      const res = await requestUrl({ url: safeArticleUrl });
+      if (this.isClosed) return;
+      if (!res || !res.text || res.text.length > MAX_HTML_TEXT_BYTES) {
+        throw new Error('Article response too large or empty');
+      }
       const parser = new DOMParser();
       const doc = parser.parseFromString(res.text, 'text/html');
-
-      doc.querySelectorAll('script, style, iframe, nav, header, footer, noscript, .advertisement, .sidebar').forEach(el => el.remove());
 
       const articleNode = doc.querySelector('article') || doc.querySelector('.article-body') || doc.querySelector('.post-content') || doc.querySelector('main') || doc.body;
 
       bodyEl.empty();
       if (articleNode) {
+        sanitizeScrapedArticleDom(articleNode, safeArticleUrl);
         const safeFrag = sanitizeHTMLToDom(articleNode.outerHTML || '');
         bodyEl.appendChild(safeFrag);
         const elements = Array.from(articleNode.querySelectorAll('p, h2, h3, blockquote, pre, code'));
@@ -4039,14 +4520,18 @@ class ArticleReaderModal extends Modal {
         renderIOCs(this.article.description || '');
       }
     } catch (err) {
+      if (this.isClosed) return;
       bodyEl.empty();
       const pWarn = bodyEl.createEl('p');
-      pWarn.createEl('strong', { text: 'Direct reading blocked by host (CORS / Cloudflare):' });
-      const pLink = bodyEl.createEl('p');
-      pLink.createEl('a', {
-        text: 'Open original article in browser',
-        attr: { href: this.article.link, target: '_blank' }
-      });
+      pWarn.createEl('strong', { text: 'Could not load full article directly:' });
+      const safeFallbackUrl = sanitizeExternalUrl(this.article.link);
+      if (safeFallbackUrl) {
+        const pLink = bodyEl.createEl('p');
+        pLink.createEl('a', {
+          text: 'Open original article in browser',
+          attr: { href: safeFallbackUrl, target: '_blank', rel: 'noopener noreferrer' }
+        });
+      }
       bodyEl.createEl('hr');
       const pSumHead = bodyEl.createEl('p');
       pSumHead.createEl('strong', { text: 'Summary:' });
@@ -4056,6 +4541,7 @@ class ArticleReaderModal extends Modal {
   }
 
   onClose() {
+    this.isClosed = true;
     const { contentEl } = this;
     contentEl.empty();
   }
@@ -4064,12 +4550,8 @@ class ArticleReaderModal extends Modal {
 // Save Article as Markdown Note with Student Rank & Analysis
 async function saveArticleAsNote(app, plugin, article, silent = false, cachedText = '') {
   try {
-    const dateStr = new Date().toISOString().split('T')[0];
-    const safeTitle = article.title
-      .replace(/[\\/:*?"<>|]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .substring(0, 70);
+    const dateStr = getLocalDateStr();
+    const safeTitle = sanitizeSafeFilename(article.title, 70, 'Untitled');
 
     const folderPath = normalizePath(plugin.settings.saveFolder || 'CyberSec Pulse/Intel');
     const filePath = normalizePath(`${folderPath}/${safeTitle}.md`);
@@ -4084,40 +4566,46 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
 
     // Try fetching full web article text if enabled and not already provided
     let fullArticleText = cachedText || '';
+    const safeLinkForFetch = sanitizeExternalUrl(article.link);
     if (!fullArticleText && article.isPaper) {
       fullArticleText = [
         article.authors ? `**Authors:** ${article.authors}` : '',
         article.arxivId ? `**arXiv ID:** \`${article.arxivId}\`` : '',
-        article.pdfLink ? `**Direct PDF:** [Open PDF](${article.pdfLink})` : '',
-        article.htmlLink ? `**HTML Version:** [arXiv HTML](${article.htmlLink})` : '',
+        article.pdfLink ? `**Direct PDF:** ${formatSafeMarkdownLink('Open PDF', article.pdfLink)}` : '',
+        article.htmlLink ? `**HTML Version:** ${formatSafeMarkdownLink('arXiv HTML', article.htmlLink)}` : '',
         '',
         '### Abstract',
         article.abstract || article.description || ''
       ].filter(Boolean).join('\n');
-    } else if (!fullArticleText && plugin.settings.fetchFullContent && article.link && article.link.startsWith('http')) {
+    } else if (!fullArticleText && plugin.settings.fetchFullContent && safeLinkForFetch) {
       try {
-        const res = await requestUrl({ url: article.link });
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(res.text, 'text/html');
+        const res = await requestUrl({ url: safeLinkForFetch });
+        if (res && res.text && res.text.length <= MAX_HTML_TEXT_BYTES) {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(res.text, 'text/html');
 
-        doc.querySelectorAll('script, style, iframe, nav, header, footer, noscript, .advertisement, .sidebar, .comments, .social-share, .related-posts, form').forEach(el => el.remove());
+          const articleNode = doc.querySelector('article') || doc.querySelector('.article-body') || doc.querySelector('.post-content') || doc.querySelector('.entry-content') || doc.querySelector('main') || doc.body;
 
-        const articleNode = doc.querySelector('article') || doc.querySelector('.article-body') || doc.querySelector('.post-content') || doc.querySelector('.entry-content') || doc.querySelector('main') || doc.body;
-
-        if (articleNode) {
-          const elements = Array.from(articleNode.querySelectorAll('p, h2, h3, blockquote, pre, code'));
-          const extracted = [];
-          for (const el of elements) {
-            const t = el.textContent.trim();
-            if (!t || t.length < 20) continue;
-            if (el.tagName === 'H2') extracted.push(`\n### ${t}\n`);
-            else if (el.tagName === 'H3') extracted.push(`\n#### ${t}\n`);
-            else if (el.tagName === 'BLOCKQUOTE') extracted.push(`> ${t}`);
-            else extracted.push(t);
-            if (extracted.length >= 15) break;
-          }
-          if (extracted.length > 0) {
-            fullArticleText = extracted.join('\n\n');
+          if (articleNode) {
+            sanitizeScrapedArticleDom(articleNode, safeLinkForFetch);
+            articleNode.querySelectorAll('.comments, .social-share, .related-posts').forEach(el => el.remove());
+            const elements = Array.from(articleNode.querySelectorAll('p, h2, h3, blockquote, pre, code'));
+            const extracted = [];
+            for (const el of elements) {
+              const t = el.textContent
+                .replace(/^(START|END)$/gim, '$1_')
+                .replace(/^##\s+Anki Flashcard\b/gim, '### Anki Reference')
+                .trim();
+              if (!t || t.length < 20) continue;
+              if (el.tagName === 'H2') extracted.push(`\n### ${t}\n`);
+              else if (el.tagName === 'H3') extracted.push(`\n#### ${t}\n`);
+              else if (el.tagName === 'BLOCKQUOTE') extracted.push(`> ${t}`);
+              else extracted.push(t);
+              if (extracted.length >= 15) break;
+            }
+            if (extracted.length > 0) {
+              fullArticleText = extracted.join('\n\n');
+            }
           }
         }
       } catch (scrapeErr) {
@@ -4131,6 +4619,8 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
     const maxEpss = getArticleMaxEpss(article);
     const watchMatches = rank.watchMatches || [];
     const mitreList = plugin.settings.enableMitreMapping !== false ? (rank.mitre || []) : [];
+    const safeCves = Array.isArray(article.cves) ? article.cves : [];
+    const safeSourceTag = String(article.sourceId || 'feed').replace(/[^a-zA-Z0-9_-]/g, '_');
     const iocs = plugin.settings.enableIocExtraction !== false
       ? extractIOCs(`${article.title || ''} ${article.description || ''} ${fullArticleText || ''}`)
       : { ips: [], hashes: [], domains: [] };
@@ -4142,32 +4632,33 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
 
     const frontmatter = [
       '---',
-      `title: "${article.title.replace(/"/g, '\\"')}"`,
+      `title: ${yamlQuote(article.title)}`,
       `date_saved: ${dateStr}`,
-      `source: "${article.source}"`,
-      `domain: "${domain}"`,
-      `url: "${article.link}"`,
-      article.pdfLink ? `pdf_url: "${article.pdfLink}"` : null,
-      article.arxivId ? `arxiv_id: "${article.arxivId}"` : null,
-      article.authors ? `authors: "${article.authors.replace(/"/g, '\\"')}"` : null,
+      `source: ${yamlQuote(article.source)}`,
+      `domain: ${yamlQuote(domain)}`,
+      `url: ${yamlQuote(sanitizeExternalUrl(article.link) || article.link || '')}`,
+      article.pdfLink ? `pdf_url: ${yamlQuote(sanitizeExternalUrl(article.pdfLink) || article.pdfLink)}` : null,
+      article.arxivId ? `arxiv_id: ${yamlQuote(article.arxivId)}` : null,
+      article.authors ? `authors: ${yamlQuote(article.authors)}` : null,
       `student_rank: ${rank.score}`,
-      `student_tier: "${rank.tier}"`,
-      `student_reason: "${rank.reason.replace(/"/g, '\\"')}"`,
+      `student_tier: ${yamlQuote(rank.tier)}`,
+      `student_reason: ${yamlQuote(rank.reason)}`,
       maxEpss ? `epss_max: ${maxEpss.epss}` : null,
-      watchMatches.length > 0 ? `watchlist_matches: [${watchMatches.map(w => `"${w.replace(/"/g, '\\"')}"`).join(', ')}]` : null,
-      mitreList.length > 0 ? `mitre_techniques: [${mitreList.map(m => `"${m.id}"`).join(', ')}]` : null,
-      `cves: [${article.cves.map(c => `"${c}"`).join(', ')}]`,
+      watchMatches.length > 0 ? `watchlist_matches: [${watchMatches.map(w => yamlQuote(w)).join(', ')}]` : null,
+      mitreList.length > 0 ? `mitre_techniques: [${mitreList.map(m => yamlQuote(m.id)).join(', ')}]` : null,
+      `cves: [${safeCves.map(c => yamlQuote(c)).join(', ')}]`,
       `tags:`,
       `  - cybersec/intel`,
       article.isPaper ? `  - cybersec/paper` : null,
       `  - student_rank/${rank.score >= 8.5 ? 'must_read' : rank.score >= 7.0 ? 'high_priority' : 'general'}`,
-      `  - source/${article.sourceId}`,
-      ...article.cves.map(c => `  - vulnerability/${c}`),
+      `  - source/${safeSourceTag}`,
+      ...safeCves.map(c => `  - vulnerability/${c}`),
       ...mitreList.map(m => `  - mitre/${m.id}`),
       '---'
     ].filter(x => x !== null).join('\n');
 
-    const cleanDesc = article.description ? article.description.replace(/"/g, '') : 'No summary available.';
+    const cleanDesc = article.description ? article.description.replace(/[\r\n"]+/g, ' ').trim() : 'No summary available.';
+    const cleanCardTitle = String(article.title || 'Untitled').replace(/[\r\n"]+/g, ' ').trim();
 
     const noteBody = [
       frontmatter,
@@ -4181,11 +4672,12 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       `> - **Study Guidance:** ${getStudentRecommendation(rank)}`,
       '',
       `> [!INFO] ${article.isPaper ? 'Academic Paper Details' : 'Threat Intelligence Details'}`,
-      `> - **Source:** [${article.source}${domain ? ` (${domain})` : ''}](${article.link})`,
-      article.pdfLink ? `> - **Direct PDF:** [Open PDF](${article.pdfLink})` : '',
+      `> - **Source:** ${formatSafeMarkdownLink(`${article.source}${domain ? ` (${domain})` : ''}`, article.link)}`,
+      article.pdfLink && isPaperPdfSaved(app, plugin, article) ? `> - **Local PDF:** [[${getPaperPdfPath(plugin, article)}|Open PDF in Obsidian]]` : '',
+      article.pdfLink ? `> - **Direct PDF:** ${formatSafeMarkdownLink('Open PDF', article.pdfLink)}` : '',
       article.authors ? `> - **Authors:** ${article.authors}` : '',
       `> - **Date:** ${dateStr}`,
-      article.cves.length > 0 ? `> - **CVEs:** ${article.cves.map(c => `\`${c}\``).join(', ')}` : '',
+      safeCves.length > 0 ? `> - **CVEs:** ${safeCves.map(c => `\`${c}\``).join(', ')}` : '',
       maxEpss ? `> - **EPSS Probability (${maxEpss.cve}):** ${maxEpss.epss}% (Percentile: ${maxEpss.percentile}%)` : '',
       mitreList.length > 0 ? `> - **MITRE ATT&CK:** ${mitreList.map(m => `\`${m.id}\` (${m.name})`).join(', ')}` : '',
       watchMatches.length > 0 ? `> - **Watchlist Matches:** ${watchMatches.join(', ')}` : '',
@@ -4214,9 +4706,9 @@ async function saveArticleAsNote(app, plugin, article, silent = false, cachedTex
       'START',
       'Basic',
       'TARGET DECK: cybersec',
-      `Front: [Threat Intel / Score: ${rank.score}/10] What is the core exploit vector and impact of ${article.title.replace(/"/g, '')}?`,
-      `Back: **Priority:** ${rank.score}/10 (${rank.tierLabel})<br>• **Signal:** ${rank.reason}<br>• **Summary:** ${cleanDesc}<br>• **Source:** ${article.source}${article.cves.length > 0 ? `<br>• **CVE:** ${article.cves.join(', ')}` : ''}${maxEpss ? `<br>• **EPSS:** ${maxEpss.epss}%` : ''}`,
-      `Tags: from_obsidian, cybersec, threat_intel, ${article.sourceId}, rank_${Math.floor(rank.score)}`,
+      `Front: [Threat Intel / Score: ${rank.score}/10] What is the core exploit vector and impact of ${cleanCardTitle}?`,
+      `Back: **Priority:** ${rank.score}/10 (${rank.tierLabel})<br>• **Signal:** ${rank.reason}<br>• **Summary:** ${cleanDesc}<br>• **Source:** ${article.source}${safeCves.length > 0 ? `<br>• **CVE:** ${safeCves.join(', ')}` : ''}${maxEpss ? `<br>• **EPSS:** ${maxEpss.epss}%` : ''}`,
+      `Tags: from_obsidian, cybersec, threat_intel, ${safeSourceTag}, rank_${Math.floor(rank.score)}`,
       'END'
     ].filter(x => x !== undefined).join('\n');
 
@@ -4270,15 +4762,20 @@ function formatRelativeTime(dateInput) {
   }
 }
 
-function padZero(num) {
-  return num < 10 ? `0${num}` : `${num}`;
-}
-
 // Settings Tab
 class CyberSecPulseSettingTab extends PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
+    this._saveTimer = null;
+  }
+
+  scheduleSave() {
+    if (this._saveTimer) window.clearTimeout(this._saveTimer);
+    this._saveTimer = window.setTimeout(() => {
+      this._saveTimer = null;
+      this.plugin.saveSettings();
+    }, 350);
   }
 
   display() {
@@ -4292,24 +4789,24 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         .setButtonText('Star on GitHub')
         .setCta()
         .onClick(() => {
-          window.open('https://github.com/Nasuhii/cybersec-pulse', '_blank');
+          openSafeExternalUrl('https://github.com/Nasuhii/cybersec-pulse');
         }))
       .addButton(btn => btn
         .setButtonText('Report issue')
         .onClick(() => {
-          window.open('https://github.com/Nasuhii/cybersec-pulse/issues', '_blank');
+          openSafeExternalUrl('https://github.com/Nasuhii/cybersec-pulse/issues');
         }))
       .addButton(btn => btn
         .setButtonText('GitHub profile')
         .onClick(() => {
-          window.open('https://github.com/Nasuhii', '_blank');
+          openSafeExternalUrl('https://github.com/Nasuhii');
         }));
 
     new Setting(containerEl).setName('Appearance').setHeading();
 
     new Setting(containerEl)
       .setName('Surface theme')
-      .setDesc('Native Obsidian mode seamlessly inherits your active community theme surface and text colors.')
+      .setDesc('Native Obsidian mode inherits your active community theme surface and text colors.')
       .addDropdown(drop => drop
         .addOption('obsidian', 'Native Obsidian (recommended)')
         .addOption('signal-wire', 'Signal Wire (standalone dark/light)')
@@ -4380,9 +4877,31 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
       .addText(text => text
         .setPlaceholder('CyberSec Pulse/Intel')
         .setValue(this.plugin.settings.saveFolder)
-        .onChange(async (value) => {
+        .onChange((value) => {
           this.plugin.settings.saveFolder = value.trim();
-          await this.plugin.saveSettings();
+          this.scheduleSave();
+        }));
+
+    new Setting(containerEl)
+      .setName('Papers PDF folder')
+      .setDesc('Vault folder where downloaded arXiv PDFs are stored and opened natively in Obsidian.')
+      .addText(text => text
+        .setPlaceholder('CyberSec Pulse/Papers')
+        .setValue(this.plugin.settings.papersFolder || 'CyberSec Pulse/Papers')
+        .onChange((value) => {
+          this.plugin.settings.papersFolder = value.trim() || 'CyberSec Pulse/Papers';
+          this.scheduleSave();
+        }));
+
+    new Setting(containerEl)
+      .setName('Briefings folder')
+      .setDesc('Vault folder where exported daily briefings and weekly digests are saved.')
+      .addText(text => text
+        .setPlaceholder('CyberSec Pulse/Briefings')
+        .setValue(this.plugin.settings.briefingFolder || 'CyberSec Pulse/Briefings')
+        .onChange((value) => {
+          this.plugin.settings.briefingFolder = value.trim() || 'CyberSec Pulse/Briefings';
+          this.scheduleSave();
         }));
 
     new Setting(containerEl)
@@ -4415,9 +4934,9 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
       .addText(text => text
         .setPlaceholder('Daily Notes')
         .setValue(this.plugin.settings.dailyNotesFolder || 'Daily Notes')
-        .onChange(async (val) => {
+        .onChange((val) => {
           this.plugin.settings.dailyNotesFolder = val.trim() || 'Daily Notes';
-          await this.plugin.saveSettings();
+          this.scheduleSave();
         }));
 
     const streakNow = this.plugin.getStreakInfo();
@@ -4510,9 +5029,9 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         area
           .setPlaceholder('Ivanti, Fortinet, LLM, SQLi, RCE, kernel, Zero-Day')
           .setValue(this.plugin.settings.watchlistKeywords || '')
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.watchlistKeywords = val;
-            await this.plugin.saveSettings();
+            this.scheduleSave();
           });
         area.inputEl.rows = 3;
         area.inputEl.style.width = '100%';
@@ -4524,9 +5043,9 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
       .addText(text => text
         .setPlaceholder('webinar, sponsored, funding')
         .setValue(this.plugin.settings.muteKeywords || '')
-        .onChange(async (val) => {
+        .onChange((val) => {
           this.plugin.settings.muteKeywords = val;
-          await this.plugin.saveSettings();
+          this.scheduleSave();
         }));
 
     new Setting(containerEl)
@@ -4536,9 +5055,9 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         area
           .setPlaceholder('Project Zero | https://googleprojectzero.blogspot.com/feeds/posts/default\nKrebs on Security | https://krebsonsecurity.com/feed/')
           .setValue(this.plugin.settings.customFeeds || '')
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.customFeeds = val;
-            await this.plugin.saveSettings();
+            this.scheduleSave();
           });
         area.inputEl.rows = 4;
         area.inputEl.style.width = '100%';
@@ -4615,31 +5134,49 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
           }
         }));
 
+    let rotDropRef = null;
+    let rotTextRef = null;
+    const presetRotValues = new Set(['30', '60', '180', '300', '600', '900']);
+    const curRotStr = String(this.plugin.settings.rotationIntervalSec || 300);
+
     new Setting(containerEl)
       .setName('Spotlight rotation interval')
       .setDesc('How long each spotlight story remains active before advancing.')
-      .addDropdown(drop => drop
-        .addOption('30', '30 seconds')
-        .addOption('60', '1 minute')
-        .addOption('180', '3 minutes')
-        .addOption('300', '5 minutes (default)')
-        .addOption('600', '10 minutes')
-        .addOption('900', '15 minutes')
-        .setValue(String(this.plugin.settings.rotationIntervalSec || 300))
-        .onChange(async (val) => {
-          this.plugin.settings.rotationIntervalSec = parseInt(val, 10) || 300;
-          await this.plugin.saveSettings();
-        }))
-      .addText(text => text
-        .setPlaceholder('300')
-        .setValue(String(this.plugin.settings.rotationIntervalSec || 300))
-        .onChange(async (val) => {
-          const num = parseInt(val, 10);
-          if (!isNaN(num) && num >= 5) {
+      .addDropdown(drop => {
+        rotDropRef = drop;
+        drop
+          .addOption('30', '30 seconds')
+          .addOption('60', '1 minute')
+          .addOption('180', '3 minutes')
+          .addOption('300', '5 minutes (default)')
+          .addOption('600', '10 minutes')
+          .addOption('900', '15 minutes')
+          .addOption('custom', 'Custom')
+          .setValue(presetRotValues.has(curRotStr) ? curRotStr : 'custom')
+          .onChange(async (val) => {
+            if (val === 'custom') return;
+            const num = parseInt(val, 10) || 300;
             this.plugin.settings.rotationIntervalSec = num;
+            if (rotTextRef) rotTextRef.setValue(String(num));
             await this.plugin.saveSettings();
-          }
-        }));
+          });
+      })
+      .addText(text => {
+        rotTextRef = text;
+        text
+          .setPlaceholder('300')
+          .setValue(curRotStr)
+          .onChange((val) => {
+            const num = parseInt(val, 10);
+            if (!isNaN(num) && num >= 5) {
+              this.plugin.settings.rotationIntervalSec = num;
+              if (rotDropRef) {
+                rotDropRef.setValue(presetRotValues.has(String(num)) ? String(num) : 'custom');
+              }
+              this.scheduleSave();
+            }
+          });
+      });
 
     new Setting(containerEl)
       .setName('Max items per feed')
@@ -4696,8 +5233,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('Reddit r/netsec')
-      .setDesc('Community technical analyses and exploit writeups.')
+      .setName('Reddit r/netsec (with Krebs on Security fallback)')
+      .setDesc('Community technical writeups; automatically falls back to Krebs on Security if Reddit rate-limits.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableNetsec)
         .onChange(async (v) => {
@@ -4706,8 +5243,8 @@ class CyberSecPulseSettingTab extends PluginSettingTab {
         }));
 
     new Setting(containerEl)
-      .setName('USOM')
-      .setDesc('Turkish National Cyber Incident Response Center threat feed.')
+      .setName('USOM (with CISA Advisories fallback)')
+      .setDesc('CERT threat advisories; automatically falls back to CISA Cybersecurity Advisories when USOM RSS is unavailable.')
       .addToggle(toggle => toggle
         .setValue(this.plugin.settings.enableUSOM)
         .onChange(async (v) => {

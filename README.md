@@ -25,7 +25,7 @@ Native Obsidian threat intelligence wire, academic security paper reader (`arXiv
 
 - **Native Obsidian Theme & Live Accent Auto-Sync**: Transparently inherits your active Obsidian community theme surface (Velocity, Minimal, Catppuccin, Nord, Light/Dark) and automatically tracks your Obsidian Accent Color in real time via `css-change` — zero color seams, container-query responsive for narrow sidebars.
 - **Threat Wire, Priority Scoring & Collapsible Minimalist Feed**: Keeps your sidebar calm with the Spotlight card on top and an expandable full feed drawer (`l`) below, priority scoring (`1.0–10.0`), cross-source CVE clustering, combinable view + source filters, and a 1-click **Unread (`u`)** toggle.
-- **Academic Papers & Multi-Category arXiv**: Live feeds for `arXiv cs.CR`, plus toggleable `cs.AI`, `cs.NI` (NIDS / Network Security), and `cs.LG` (Adversarial / Conformal ML), alongside a curated LLM & Web Pentesting paper library with direct PDF / HTML links.
+- **Academic Papers & Native Obsidian PDF Reader**: Live feeds for `arXiv cs.CR`, plus toggleable `cs.AI`, `cs.NI`, and `cs.LG` (with automatic arXiv Atom API fallback on weekends), alongside a curated LLM & Web Pentesting paper library that downloads PDFs into your vault and opens them natively in Obsidian (`PDF++` compatible).
 - **CTI Enrichment in Reader**: Real-time **FIRST.org EPSS** exploit probability bars, **MITRE ATT&CK** technique tags, GitHub PoC & Nuclei template pivots, and automatic **defanged IOC extraction** (IP, Domain, SHA256/MD5) with VirusTotal, Shodan, and AbuseIPDB lookups.
 - **Highlight-to-Note & 1-Click Vault Clipper**: Select any sentence in the in-app reader to append it directly under `## Key Highlights` in your Vault note (`+5 pts`), or clip the full structured Markdown note with YAML frontmatter and Anki flashcards.
 - **Read Later Queue (`Later`) & Offline Cache**: Bookmark stories or papers (`b`) without cluttering your Vault, and enjoy instant `0ms` panel hydration from local offline cache when Obsidian launches.
@@ -47,10 +47,11 @@ Native Obsidian threat intelligence wire, academic security paper reader (`arXiv
 | `u` | Toggle **Unread Only** filter |
 | `l` | Expand / collapse full feed list |
 | `h` | Save selected text highlight to note *(in Reader)* |
+| `p` | Download & open arXiv PDF natively in Obsidian *(in Reader)* / Pause rotator *(in Panel)* |
 | `v` | Open original source in browser |
 | `/` | Focus search bar |
 | `1–5` | Switch primary tabs |
-| `r` / `p` / `?` | Refresh feeds / pause rotator / toggle shortcut guide |
+| `r` / `?` | Refresh feeds / toggle shortcut guide |
 
 ---
 
